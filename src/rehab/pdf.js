@@ -23,8 +23,11 @@ function chartImage(points) {
   return canvas.toDataURL('image/png');
 }
 
+// The standard PDF fonts only cover Latin-1, so other characters are replaced.
+const pdfText = text => String(text).replace(/[^\x20-\x7e\xa0-\xff]/g, '?');
+
 /** Creates the document with its title and disclaimer; returns a small layout helper. */
-async function startDocument(title) {
+async function startDocument(title, profileName) {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const page = { doc, width: doc.internal.pageSize.getWidth() - 2 * MARGIN, y: MARGIN };
@@ -51,6 +54,7 @@ async function startDocument(title) {
   doc.setFontSize(16);
   doc.text(title, MARGIN, page.y + 4);
   page.y += 11;
+  if (profileName) page.paragraph(`Profile: ${pdfText(profileName)}`, 11, 0);
   page.paragraph(`Generated on ${formatDate(new Date().toISOString())}`, 9);
   page.paragraph(DISCLAIMER, 9);
   page.y += 3;
@@ -64,8 +68,8 @@ function finish(page, filename) {
   page.doc.save(filename);
 }
 
-export async function exportPdf(sessions, filename) {
-  const page = await startDocument('Facial rehabilitation progress');
+export async function exportPdf(sessions, filename, profileName) {
+  const page = await startDocument('Facial rehabilitation progress', profileName);
   const { doc } = page;
 
   for (const exercise of EXERCISES) {
@@ -108,9 +112,9 @@ export async function exportPdf(sessions, filename) {
   finish(page, filename);
 }
 
-export async function exportComparisonPdf(c, filename) {
+export async function exportComparisonPdf(c, filename, profileName) {
   const exercise = exerciseById(c.a.exercise);
-  const page = await startDocument(`Session comparison: ${exercise.label}`);
+  const page = await startDocument(`Session comparison: ${exercise.label}`, profileName);
   const { doc } = page;
 
   doc.setFontSize(11);
