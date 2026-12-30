@@ -29,3 +29,31 @@ export function formatAmplitude(value) {
 export function weakerText(session) {
   return session.weaker ? `${SIDE_LABEL[session.weaker]} side moves less` : '';
 }
+
+export const SYNKINESIS_NOTE =
+  'Associated movement: an involuntary movement of another part of the face during the exercise ' +
+  '(the eyes during the smile and cheek puff, the mouth corners during the frown). It is only flagged ' +
+  'when it is clearly stronger on one side. This is not a diagnosis: mention it to your physiotherapist.';
+
+const OTHER_SIDE = { left: 'right', right: 'left' };
+
+/** Short text for tables. '-' for sessions saved before the feature existed. */
+export function synkinesisShort(session) {
+  const s = session.synkinesis;
+  if (!s) return '-';
+  if (!s.side) return 'None';
+  return s.region === 'eyes'
+    ? `${SIDE_LABEL[s.side]} eye narrows`
+    : `${SIDE_LABEL[s.side]} mouth corner moves`;
+}
+
+/** Full sentence with the values of both sides. */
+export function synkinesisDetail(session) {
+  const s = session.synkinesis;
+  if (!s || !s.side) return '';
+  const own = (s[s.side] * 100).toFixed(s.region === 'eyes' ? 0 : 1);
+  const other = (s[OTHER_SIDE[s.side]] * 100).toFixed(s.region === 'eyes' ? 0 : 1);
+  return s.region === 'eyes'
+    ? `${SIDE_LABEL[s.side]} eye narrows by ${own} % of its opening (${OTHER_SIDE[s.side]} eye: ${other} %).`
+    : `${SIDE_LABEL[s.side]} mouth corner moves ${own} (${OTHER_SIDE[s.side]} side: ${other}).`;
+}

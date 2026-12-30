@@ -1,11 +1,16 @@
-// PDF export, generated entirely in the browser.
-import { EXERCISES } from './metrics';
+// PDF exports, generated entirely in the browser.
+import { EXERCISES, exerciseById } from './metrics';
 import { drawProgressChart, LIGHT } from './chart';
-import { DISCLAIMER, AMPLITUDE_NOTE, formatDate, formatIndex, formatAmplitude, weakerText } from './format';
+import { comparisonSummary, formatDelta } from './comparison';
+import {
+  DISCLAIMER, AMPLITUDE_NOTE, SYNKINESIS_NOTE, formatDate, formatIndex, formatAmplitude,
+  weakerText, synkinesisShort, synkinesisDetail,
+} from './format';
 
 const MARGIN = 18;
 const PAGE_BOTTOM = 280;
 const COLUMNS = [MARGIN, MARGIN + 42, MARGIN + 86, MARGIN + 112, MARGIN + 138];
+const COMPARE_COLUMNS = [MARGIN, MARGIN + 44, MARGIN + 90, MARGIN + 136];
 
 function chartImage(points) {
   const width = 900, height = 240, scale = 2;
@@ -18,26 +23,50 @@ function chartImage(points) {
   return canvas.toDataURL('image/png');
 }
 
-export async function exportPdf(sessions, filename) {
+/** Creates the document with its title and disclaimer; returns a small layout helper. */
+async function startDocument(title) {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  const width = doc.internal.pageSize.getWidth() - 2 * MARGIN;
-  let y = MARGIN;
-  const room = needed => {
-    if (y + needed > PAGE_BOTTOM) { doc.addPage(); y = MARGIN; }
+  const page = { doc, width: doc.internal.pageSize.getWidth() - 2 * MARGIN, y: MARGIN };
+  page.room = needed => {
+    if (page.y + needed > PAGE_BOTTOM) { doc.addPage(); page.y = MARGIN; }
+  };
+  page.row = (cells, bold = false, columns = COLUMNS) => {
+    page.room(6);
+    doc.setFont(undefined, bold ? 'bold' : 'normal');
+    for (let i = 0; i < cells.length; i++) doc.text(cells[i], columns[i], page.y);
+    doc.setFont(undefined, 'normal');
+    page.y += 5;
+  };
+  page.paragraph = (text, size = 8, color = 90) => {
+    const lines = doc.splitTextToSize(text, page.width);
+    page.room(lines.length * 3.6 + 2);
+    doc.setFontSize(size);
+    doc.setTextColor(color);
+    doc.text(lines, MARGIN, page.y);
+    doc.setTextColor(0);
+    page.y += lines.length * 3.6 + 2;
   };
 
   doc.setFontSize(16);
-  doc.text('Facial rehabilitation progress', MARGIN, y + 4);
-  y += 11;
-  doc.setFontSize(9);
-  doc.setTextColor(90);
-  doc.text(`Generated on ${formatDate(new Date().toISOString())}`, MARGIN, y);
-  y += 6;
-  const disclaimer = doc.splitTextToSize(DISCLAIMER, width);
-  doc.text(disclaimer, MARGIN, y);
-  y += disclaimer.length * 4 + 4;
-  doc.setTextColor(0);
+  doc.text(title, MARGIN, page.y + 4);
+  page.y += 11;
+  page.paragraph(`Generated on ${formatDate(new Date().toISOString())}`, 9);
+  page.paragraph(DISCLAIMER, 9);
+  page.y += 3;
+  return page;
+}
+
+function finish(page, filename) {
+  page.y += 4;
+  page.paragraph(AMPLITUDE_NOTE);
+  page.paragraph(SYNKINESIS_NOTE);
+  page.doc.save(filename);
+}
+
+export async function exportPdf(sessions, filename) {
+  const page = await startDocument('Facial rehabilitation progress');
+  const { doc } = page;
 
   for (const exercise of EXERCISES) {
     const rows = sessions
@@ -45,40 +74,61 @@ export async function exportPdf(sessions, filename) {
       .sort((a, b) => a.date.localeCompare(b.date));
     if (!rows.length) continue;
 
-    room(20);
+    page.room(20);
     doc.setFontSize(13);
-    doc.text(exercise.label, MARGIN, y + 4);
-    y += 10;
+    doc.text(exercise.label, MARGIN, page.y + 4);
+    page.y += 10;
 
     const points = rows.filter(s => s.status === 'ok')
       .map(s => ({ time: Date.parse(s.date), value: s.index }));
     if (points.length > 1) {
-      const chartHeight = (width * 240) / 900;
-      room(chartHeight + 4);
-      doc.addImage(chartImage(points), 'PNG', MARGIN, y, width, chartHeight);
-      y += chartHeight + 4;
+      const chartHeight = (page.width * 240) / 900;
+      page.room(chartHeight + 4);
+      doc.addImage(chartImage(points), 'PNG', MARGIN, page.y, page.width, chartHeight);
+      page.y += chartHeight + 4;
     }
 
-    room(12);
+    page.room(12);
     doc.setFontSize(9);
-    doc.setFont(undefined, 'bold');
-    const header = ['Date', 'Symmetry index', 'Left ampl.', 'Right ampl.', 'Note'];
-    for (let i = 0; i < header.length; i++) doc.text(header[i], COLUMNS[i], y);
-    doc.setFont(undefined, 'normal');
-    y += 5;
+    page.row(['Date', 'Symmetry index', 'Left ampl.', 'Right ampl.', 'Note'], true);
     for (const s of rows) {
-      room(6);
-      const cells = [formatDate(s.date), formatIndex(s), formatAmplitude(s.left), formatAmplitude(s.right), weakerText(s)];
-      for (let i = 0; i < cells.length; i++) doc.text(cells[i], COLUMNS[i], y);
-      y += 5;
+      doc.setFontSize(9);
+      page.row([formatDate(s.date), formatIndex(s), formatAmplitude(s.left), formatAmplitude(s.right), weakerText(s)]);
+      const detail = synkinesisDetail(s);
+      if (detail) {
+        doc.setFontSize(8);
+        doc.setTextColor(150, 60, 20);
+        page.row(['', `Associated movement: ${detail}`]);
+        doc.setTextColor(0);
+      }
     }
-    y += 6;
+    page.y += 6;
   }
 
-  room(10);
-  doc.setFontSize(8);
-  doc.setTextColor(90);
-  doc.text(doc.splitTextToSize(AMPLITUDE_NOTE, width), MARGIN, y);
+  finish(page, filename);
+}
 
-  doc.save(filename);
+export async function exportComparisonPdf(c, filename) {
+  const exercise = exerciseById(c.a.exercise);
+  const page = await startDocument(`Session comparison: ${exercise.label}`);
+  const { doc } = page;
+
+  doc.setFontSize(11);
+  page.paragraph(comparisonSummary(c), 11, 0);
+  page.y += 2;
+
+  doc.setFontSize(9);
+  page.row(['', 'Earlier', 'Later', 'Change'], true, COMPARE_COLUMNS);
+  page.row(['Date', formatDate(c.a.date), formatDate(c.b.date), `${c.days} days`], false, COMPARE_COLUMNS);
+  page.row(['Symmetry index', formatIndex(c.a), formatIndex(c.b), c.index === null ? '-' : `${formatDelta(c.index, 0)} pts`], false, COMPARE_COLUMNS);
+  page.row(['Left amplitude', formatAmplitude(c.a.left), formatAmplitude(c.b.left), formatDelta(c.left * 100)], false, COMPARE_COLUMNS);
+  page.row(['Right amplitude', formatAmplitude(c.a.right), formatAmplitude(c.b.right), formatDelta(c.right * 100)], false, COMPARE_COLUMNS);
+  page.row(['Associated movement', synkinesisShort(c.a), synkinesisShort(c.b), ''], false, COMPARE_COLUMNS);
+
+  for (const [label, s] of [['Earlier', c.a], ['Later', c.b]]) {
+    const detail = synkinesisDetail(s);
+    if (detail) page.paragraph(`${label} session - associated movement: ${detail}`, 9, 0);
+  }
+
+  finish(page, filename);
 }

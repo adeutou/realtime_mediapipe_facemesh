@@ -17,7 +17,7 @@ It also includes a **facial rehabilitation module** (for example after Bell's pa
 - Tracks several faces at the same time (up to 3)
 - Runs in your browser: no frames are uploaded to a server
 - Light on the CPU: it handles each new video frame only once, waits for the model before taking the next frame, and pauses while the tab is hidden
-- Facial rehabilitation module: smile, frown and cheek-puff exercises with a live left/right symmetry index, a colour map of the zones that move less, a progress chart, and a history you can delete or export as PDF (see [below](#facial-rehabilitation-module))
+- Facial rehabilitation module: smile, frown and cheek-puff exercises with a live left/right symmetry index, a colour map of the zones that move less, detection of possible synkinesis (involuntary associated movements), a progress chart, a comparison between two sessions, and a history you can delete or export as PDF (see [below](#facial-rehabilitation-module))
 
 ## How it works
 
@@ -34,6 +34,8 @@ The main code:
 | [`src/tracking.js`](src/tracking.js) | `track()` runs the frame loop; `paint()` draws the landmarks on the canvas |
 | [`src/rehab/metrics.js`](src/rehab/metrics.js) | Exercise definitions, amplitude measures and the symmetry index |
 | [`src/rehab/asymmetry.js`](src/rehab/asymmetry.js) | Mirror landmark pairs and the asymmetry colour map |
+| [`src/rehab/synkinesis.js`](src/rehab/synkinesis.js) | Detection of possible synkinesis (involuntary associated movements) |
+| [`src/rehab/comparison.js`](src/rehab/comparison.js), [`src/rehab/Compare.js`](src/rehab/Compare.js) | Comparison between two sessions |
 | [`src/rehab/Rehab.js`](src/rehab/Rehab.js) | The rehabilitation screen: guided session, live feedback and history |
 | [`src/rehab/history.js`](src/rehab/history.js) | Session history stored in the browser (`localStorage`) |
 | [`src/rehab/pdf.js`](src/rehab/pdf.js) | PDF export, generated in the browser with jsPDF |
@@ -119,6 +121,38 @@ During the movement, coloured dots show **where** the face moves asymmetrically 
 | Red | moves more than 70 % less |
 
 Pairs where neither point moves more than half the exercise threshold $T$ are not coloured, so tracking noise on a still face doesn't light up. Zones that lag behind therefore appear on the weaker side only.
+
+### Associated movements (synkinesis)
+
+After facial palsy, moving one part of the face can make another part move involuntarily, for example the eye narrowing while smiling. During each exercise the app watches a region that should stay still:
+
+| Exercise | Watched region | Measure on each side |
+| --- | --- | --- |
+| Smile, Puff cheeks | eyes (upper lid 159 / 386, lower lid 145 / 374) | eye closure $c$: share of the rest eye opening that is lost |
+| Frown | mouth corners (61, 78 / 291, 308) | mean displacement $m$ from rest, in eye-distance units |
+
+```math
+c_{side}(t) = \max\left(0,\ 1 - \frac{\lVert p_{upper}(t) - p_{lower}(t) \rVert}{\lVert p^{rest}_{upper} - p^{rest}_{lower} \rVert}\right)
+```
+
+As for the amplitudes, each side keeps the 90th percentile over the movement phase. A side is flagged when its value reaches a minimum **and** exceeds the other side by a clear gap, because some symmetric eye narrowing during a wide smile is normal:
+
+| Measure | Minimum | Gap with the other side |
+| --- | --- | --- |
+| Eye closure | 30 % | 15 points |
+| Mouth corner displacement | 0.03 | 0.02 |
+
+*Fictional example:* during a smile the left eye loses 42 % of its opening and the right eye 8 %. $42 \ge 30$ and $42 - 8 = 34 \ge 15$, so the app reports *Possible associated movement: left eye narrows*. During the movement the eye or mouth outline of the flagged side is highlighted in purple. The result is saved with the session and appears in the history, the comparison and the PDF. It is a wellness indicator, not a diagnosis.
+
+### Comparing two sessions
+
+Under the history, *Compare two sessions* puts two sessions of the same exercise side by side (by default the oldest and the newest): symmetry index, left and right amplitudes and associated movement, with the change between them:
+
+```math
+\Delta SI = SI_{later} - SI_{earlier} ,\qquad \Delta A_{side} = A_{side,\,later} - A_{side,\,earlier}
+```
+
+*Fictional example:* from 50 % to 81 % over 35 days gives *The symmetry index rose from 50 % to 81 % (+31 points) over 35 days.* When one of the two sessions has insufficient movement, the indexes are not compared. The comparison can be downloaded as PDF.
 
 In the history, each exercise has a progress chart and a table of sessions. Use the PDF icon to download a session as PDF and the trash icon to delete it, or export/delete the whole history at once.
 

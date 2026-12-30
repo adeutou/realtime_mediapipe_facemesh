@@ -134,3 +134,31 @@
 .points-legend .swatch { display: inline-block; border-radius: 50%; }
 .points-legend .swatch.measured { width: 8px; height: 8px; background: #ffffff; }
 .points-legend .swatch.all { width: 5px; height: 5px; background: #7fe3ff; margin-left: 10px; }
+
+.synkinesis-alert {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 12px;
+  padding: 10px 14px;
+  border-left: 4px solid #c49bff;
+  background: #33373f;
+}
+.synkinesis-alert small { color: #c3c2b7; }
+.synkinesis-live { display: flex; align-items: center; gap: 8px; color: #e3d4ff; }
+.swatch.synkinesis { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #c49bff; flex: none; }
+
+.compare-controls { display: flex; flex-wrap: wrap; gap: 12px 20px; margin: 12px 0; }
+.compare-controls label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; color: #c3c2b7; }
+.compare-controls select {
+  font: inherit;
+  color: #f0efec;
+  background: #353a45;
+  border: 1px solid #5a606d;
+  border-radius: 6px;
+  padding: 6px 8px;
+  max-width: 100%;
+}
+.compare-summary { font-size: 1.05rem; }
+.compare th[scope="row"] { color: #c3c2b7; font-weight: 600; }
+.compare thead small { font-weight: 400; color: #a9adb6; }
