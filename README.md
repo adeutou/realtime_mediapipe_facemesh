@@ -25,6 +25,7 @@ A **3D avatar** reproduces your facial expressions and head movements in real ti
   - [Associated movements (synkinesis)](#associated-movements-synkinesis)
   - [History, comparison and PDF export](#history-comparison-and-pdf-export)
 - [3D avatar](#3d-avatar)
+- [Measured performance](#measured-performance)
 - [Troubleshooting](#troubleshooting)
 - [Releases](#releases)
 - [Built with](#built-with)
@@ -35,6 +36,7 @@ A **3D avatar** reproduces your facial expressions and head movements in real ti
 
 - Real-time face landmark detection with [MediaPipe Face Mesh](https://github.com/google/mediapipe/blob/master/docs/solutions/face_mesh.md), for up to 3 faces
 - Draws the mesh lines (with the outlines of the eyes, lips and face oval) and the 468 landmark points on the video. You can turn each one on or off under *Display*.
+- *Performance stats* shows the live frame rate, the inference latency and the model initialization time on your own machine
 - Light on the CPU: it handles each new video frame only once, waits for the model before taking the next frame, and pauses while the tab is hidden
 
 **Facial rehab tab**
@@ -353,6 +355,90 @@ The *3D avatar* tab turns the landmarks into a 3D face that moves with you. It i
 Dividing by $d$ keeps the avatar the same size whatever your distance to the camera. The X axis is flipped so the avatar behaves like a mirror, like the webcam preview. Positions are smoothed over frames to reduce jitter, and the lighting normals are recomputed on every frame.
 
 If your browser has WebGL turned off, the tab shows a message instead of the avatar.
+
+## Measured performance
+
+All the numbers below were measured on **30 December 2026** with [`scripts/benchmark.mjs`](scripts/benchmark.mjs). The raw report is in [`docs/benchmarks/2026-12-30-i5-8250U-chrome159.json`](docs/benchmarks/2026-12-30-i5-8250U-chrome159.json). They describe one machine in one setup. They are not a guarantee for other hardware.
+
+### Reference machine and protocol
+
+| | |
+| --- | --- |
+| Machine | Laptop, Intel Core i5-8250U (4 cores / 8 threads, 1.6 GHz), 8 GB RAM, Windows 11, on mains power |
+| Browser | Chrome 159.0.8154.113, visible window (not headless) |
+| GPU used by Chrome | Intel UHD Graphics 620 (ANGLE / Direct3D 11) |
+| App | Production build (`npm run build`), served locally; model files from the jsDelivr CDN |
+| Camera | Chrome's virtual camera, 640×480 at 30 fps, streaming MediaPipe's test portrait (one still face, about 40 % of the image width) |
+| Variants | **clean**: the still image; **noisy**: the same image with simulated sensor noise (Gaussian, σ = 3 levels out of 255, new noise on every frame) |
+| Runs | 5 per variant: 1 cold start (empty browser cache) + 4 page reloads (files cached). Each run measures 24 s in the Face Mesh tab, then 15 s in the 3D avatar tab, after 2 s of warm-up. |
+
+What is measured, by the app's own meter ([`src/perf.js`](src/perf.js)):
+
+- **Frame rate**: model results per second. The virtual camera delivers 30 fps, so it cannot go higher.
+- **Inference latency**: duration of each `model.send()` call, including the drawing done when the result arrives.
+- **Initialization**: time from creating the model to its first result. This includes downloading (cold start) or loading from cache, and compiling the model.
+
+### Speed
+
+Mean over the 5 runs (± standard deviation between runs; range of the per-run means in brackets):
+
+| | Face Mesh tab, clean | Face Mesh tab, noisy | 3D avatar tab, clean | 3D avatar tab, noisy |
+| --- | --- | --- | --- | --- |
+| Frame rate | **28.2 ± 0.4 FPS** [27.6–28.8] | **25.3 ± 1.8 FPS** [21.7–26.8] | **29.8 ± 0.2 FPS** [29.3–29.9] | **28.3 ± 1.6 FPS** [25.3–29.9] |
+| Inference latency, mean | **19.9 ms** [19.4–20.6] | **26.7 ms** [23.6–36.2] | **12.7 ms** [12.2–13.5] | **18.1 ms** [13.2–25.1] |
+| Inference latency, median | 19.6 ms | 23.4 ms | – | – |
+| Inference latency, 95th percentile | 22.6 ms | 44.5 ms | 16.5 ms | 29.5 ms |
+
+| Initialization | Clean | Noisy |
+| --- | --- | --- |
+| Cold start (empty cache, files downloaded) | 6.85 s | 6.45 s |
+| Warm start (files cached), mean [range] | **0.87 s** [0.86–0.91] | **1.15 s** [0.92–1.38] |
+| 3D avatar tab (model restarted, files cached), mean [range] | 0.85 s [0.80–0.88] | 1.43 s [1.12–1.75] |
+
+Notes:
+
+- The cold start depends on the network speed, since it includes downloading the model files.
+- The Face Mesh tab tracks up to 3 faces, and the 3D avatar tab only 1. This setting differs between the two tabs and is the likely reason for their latency difference, although we did not isolate it.
+- The noisy variant was slower and more variable, with the slowest run (21.7 FPS) being the last one. It ran right after the clean variant, so laptop heating may have played a part. **We did not separate the effect of the noise from the effect of heat.**
+
+### Stability of the measurements on a still face
+
+The recorded landmarks were converted to the face-aligned coordinates used by the rehabilitation module (unit: $d$, the distance between the outer eye corners).
+
+**Landmark jitter.** Standard deviation of each landmark's position over a run, then the median and 95th percentile over the 468 landmarks, averaged over the 5 runs:
+
+| | Clean | Noisy |
+| --- | --- | --- |
+| Median landmark jitter | 0.0018 $d$ (0.18 % of $d$) | 0.0021 $d$ (0.21 % of $d$) |
+| 95th percentile | 0.0029 $d$ | 0.0037 $d$ |
+| Largest landmark | 0.0036 $d$ | 0.0048 $d$ |
+
+**Repeated rehabilitation trials.** Each recording was cut into simulated sessions (3 s rest + 5 s "movement"), and the full rehabilitation calculation was applied. Since the face does not move, any amplitude measured here is noise. This gave 23 trials per exercise (11 clean + 12 noisy):
+
+| Exercise | Threshold $T$ | Largest noise amplitude (any side, any trial) | Margin $T$ / noise | Trials reported as *insufficient movement* | Synkinesis flagged |
+| --- | --- | --- | --- | --- | --- |
+| Smile | 0.040 | 0.0051 | 7.9× | 23 / 23 | 0 / 23 |
+| Frown | 0.025 | 0.0025 | 10.0× | 23 / 23 | 0 / 23 |
+| Puff cheeks | 0.015 | 0.0044 | 3.4× | 23 / 23 | 0 / 23 |
+
+The watched regions for synkinesis also stayed far below their limits: the largest eye closure was 2.7 % (limit 30 %), and the largest mouth corner displacement 0.0051 (limit 0.03).
+
+On a motionless face, the noise stays well below every threshold. The app never produced a false symmetry index and never flagged synkinesis. Puff cheeks has the smallest margin (3.4×), which matches its lower threshold.
+
+### Limits of these measurements
+
+- A **still image** is not a real person in front of a webcam. Real use adds real sensor noise, lighting changes and small involuntary movements. The jitter above is therefore a **lower bound**; the noisy variant only partly simulates real conditions.
+- These tests measure **stability, not accuracy.** There is no ground truth here, so they say nothing about how closely the amplitudes match real facial movement.
+- They cover **one machine** and **one browser**.
+
+### Run the benchmark yourself
+
+```bash
+npm run build
+npm run benchmark -- --chrome "<path to chrome.exe>" --image <portrait.jpg> --crop x,y,w,h --out results.json
+```
+
+The script opens a visible Chrome window: don't click or close it during the measurement, which takes about 10 minutes with the default settings (`--runs 5 --seconds 24 --avatar-seconds 15`). Any image with one face works. The results above used MediaPipe's test portrait (`portrait.jpg` from MediaPipe's test assets) cropped with `--crop 100,0,600,450`. For a quick live reading on your own webcam, turn on *Performance stats* in the Face Mesh tab.
 
 ## Troubleshooting
 

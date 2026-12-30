@@ -1,8 +1,9 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import * as mesh from '@mediapipe/face_mesh';
 import Webcam from 'react-webcam';
 import useFaceTracking from './useFaceTracking';
 import { paintPoints } from './tracking';
+import { perf } from './perf';
 import Rehab from './rehab/Rehab';
 import './App.css';
 
@@ -17,11 +18,28 @@ const layers = [
 ];
 const POINTS = { color: '#7FE3FF', radius: 1.6 };
 
+function PerfStats() {
+  const [stats, setStats] = useState(perf.recent());
+  useEffect(() => {
+    const timer = setInterval(() => setStats(perf.recent()), 500);
+    return () => clearInterval(timer);
+  }, []);
+  const { fps, latency, initMs } = stats;
+  return (
+    <p className="perf-stats" aria-live="off">
+      <span>{fps ? `${fps.toFixed(1)} FPS` : '- FPS'}</span>
+      <span>Inference {latency ? `${latency.mean.toFixed(1)} ms (p95 ${latency.p95.toFixed(1)} ms)` : '-'}</span>
+      <span>Model ready in {initMs === null ? '-' : `${(initMs / 1000).toFixed(2)} s`}</span>
+    </p>
+  );
+}
+
 function MeshView() {
   const webcam = useRef(null);
   const overlay = useRef(null);
   const [showMesh, setShowMesh] = useState(true);
   const [showPoints, setShowPoints] = useState(true);
+  const [showPerf, setShowPerf] = useState(false);
   const [error, setError] = useFaceTracking(webcam, overlay, {
     layers: showMesh ? layers : [],
     maxNumFaces: 3,
@@ -45,7 +63,12 @@ function MeshView() {
           <input type="checkbox" checked={showPoints} onChange={event => setShowPoints(event.target.checked)} />
           Landmark points (468)
         </label>
+        <label>
+          <input type="checkbox" checked={showPerf} onChange={event => setShowPerf(event.target.checked)} />
+          Performance stats
+        </label>
       </fieldset>
+      {showPerf && <PerfStats />}
     </>
   );
 }

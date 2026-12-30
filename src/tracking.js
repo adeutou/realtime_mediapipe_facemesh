@@ -1,5 +1,10 @@
-export function track(video, model, draw, fail) {
+/**
+ * `timing(ms, first)` (optional) receives the duration of each model.send()
+ * call; `first` is true for the first call, which includes initialization.
+ */
+export function track(video, model, draw, fail, timing) {
   let stopped = false;
+  let sent = 0;
   let pending;
   let lastTime = -1;
   let handle;
@@ -15,8 +20,11 @@ export function track(video, model, draw, fail) {
     if (!document.hidden && video.readyState >= 2 && time !== lastTime) {
       lastTime = time;
       try {
+        const started = performance.now();
         pending = model.send({ image: video });
         await pending;
+        if (timing && !stopped) timing(performance.now() - started, sent === 0);
+        sent++;
       } catch (error) {
         if (!stopped) fail(error);
         return;
