@@ -49,7 +49,7 @@ export default function ProgressChart({ sessions, label }) {
   return (
     <div className="chart" ref={box}>
       <canvas ref={canvas} style={{ width: '100%', height: HEIGHT }}
-        role="img" aria-label={`Évolution de l'indice de symétrie : ${label}`}
+        role="img" aria-label={`Symmetry index over time: ${label}`}
         onMouseMove={onMove} onMouseLeave={() => setHover(-1)} />
       {active && (
         <div className="tooltip" style={{
@@ -58,7 +58,7 @@ export default function ProgressChart({ sessions, label }) {
         }}>
           <strong>{active.index} %</strong>
           <span>{formatDate(active.date)}</span>
-          <span>Gauche {formatAmplitude(active.left)} · Droite {formatAmplitude(active.right)}</span>
+          <span>Left {formatAmplitude(active.left)} · Right {formatAmplitude(active.right)}</span>
         </div>
       )}
     </div>

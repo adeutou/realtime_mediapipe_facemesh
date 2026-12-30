@@ -94,7 +94,32 @@
 .rehab th, .rehab td { padding: 6px 8px; border-bottom: 1px solid #3a3f4b; text-align: left; white-space: nowrap; }
 .rehab th { color: #c3c2b7; font-weight: 600; }
 .row-actions { display: flex; gap: 6px; }
-.row-actions button { padding: 4px 10px; font-size: 0.85rem; }
+.rehab .icon-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+}
+/* Hover label, shown to the left so the table's scroll area never clips it. */
+.icon-button::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  right: calc(100% + 6px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 3px 8px;
+  background: #11131a;
+  border: 1px solid #4a4f5b;
+  border-radius: 4px;
+  color: #f0efec;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms;
+}
+.icon-button:hover::after, .icon-button:focus-visible::after { opacity: 1; }
 
 .sr-only {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
