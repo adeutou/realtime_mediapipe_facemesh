@@ -13,7 +13,7 @@ code {
 }
 
 @media screen and (max-width: 900px) {
-  canvas, video {
+  .preview canvas, .preview video {
     width: 85vw !important;
     height: 90vw !important;
   }

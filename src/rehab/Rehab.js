@@ -1,0 +1,340 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import * as mesh from '@mediapipe/face_mesh';
+import Webcam from 'react-webcam';
+import useFaceTracking from '../useFaceTracking';
+import {
+  EXERCISES, exerciseById, faceFrame, snapshot, averageSnapshots,
+  poseChanged, measure, symmetry, percentile,
+} from './metrics';
+import { loadHistory, addSession, removeSession, clearHistory, newId } from './history';
+import { DISCLAIMER, formatDate, formatIndex, formatAmplitude, weakerText } from './format';
+import ProgressChart from './ProgressChart';
+import './Rehab.css';
+
+const constraints = { width: 640, height: 480, facingMode: 'user' };
+const options = {
+  maxNumFaces: 1,
+  layers: [[[...mesh.FACEMESH_FACE_OVAL, ...mesh.FACEMESH_LIPS,
+    ...mesh.FACEMESH_LEFT_EYEBROW, ...mesh.FACEMESH_RIGHT_EYEBROW], '#C0C0C090', 2]],
+};
+
+const DURATION = { prepare: 3000, rest: 3000, move: 5000 };
+const PHASE_TEXT = {
+  prepare: 'Face the camera and relax your face.',
+  rest: 'Stay still with a relaxed face: measuring your rest position.',
+};
+const MIN_FRAMES = 5;
+const NOT_STORED = 'The history could not be saved on this device (storage unavailable).';
+
+const PdfIcon = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+    <path d="M14 3v5h5" />
+    <text x="12" y="17.5" textAnchor="middle" fontSize="6.5" fontWeight="700" fontFamily="sans-serif"
+      fill="currentColor" stroke="none">PDF</text>
+  </svg>
+);
+
+const TrashIcon = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M4 7h16" />
+    <path d="M9 7V4h6v3" />
+    <path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" />
+    <path d="M10 11v6M14 11v6" />
+  </svg>
+);
+
+function IconButton({ label, className = '', onClick, children }) {
+  return (
+    <button type="button" className={`icon-button ${className}`} aria-label={label}
+      data-tooltip={label} onClick={onClick}>
+      {children}
+    </button>
+  );
+}
+
+function SideBars({ left, right, exercise }) {
+  const max = Math.max(left, right, exercise.threshold * 3);
+  return (
+    <div className="bars">
+      {[['Left', left], ['Right', right]].map(([label, value]) => (
+        <div className="bar" key={label}>
+          <span>{label}</span>
+          <div className="track"><div className="fill" style={{ width: `${(100 * value) / max}%` }} /></div>
+          <span className="value">{formatAmplitude(value)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ResultText({ result }) {
+  if (result.status === 'insufficient') {
+    return (
+      <p className="score insufficient">
+        Insufficient movement
+        <small>Neither side moved far enough from rest to compute a reliable index.</small>
+      </p>
+    );
+  }
+  return (
+    <p className="score">
+      {result.index} %<small>{weakerText(result) || 'Symmetric movement'}</small>
+    </p>
+  );
+}
+
+export default function Rehab() {
+  const webcam = useRef(null);
+  const overlay = useRef(null);
+  const session = useRef(null);
+  const [exerciseId, setExerciseId] = useState(EXERCISES[0].id);
+  const [phase, setPhase] = useState('idle');
+  const [remaining, setRemaining] = useState(0);
+  const [live, setLive] = useState(null);
+  const [result, setResult] = useState(null);
+  const [message, setMessage] = useState('');
+  const [history, setHistory] = useState(loadHistory);
+  const exercise = exerciseById(exerciseId);
+
+  const onFaces = useCallback((faces, video) => {
+    const s = session.current;
+    if (!s || !faces[0]) return;
+    const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 4 / 3;
+    const frame = faceFrame(faces[0], aspect);
+    if (s.phase === 'rest') s.restFrames.push(snapshot(frame));
+    if (s.phase !== 'move') return;
+    if (poseChanged(s.rest, frame)) {
+      setLive(current => ({ ...current, warning: true }));
+      return;
+    }
+    const m = measure(s.exercise, s.rest, frame);
+    s.samples.push(m);
+    s.smooth = s.smooth
+      ? { left: s.smooth.left * 0.7 + m.left * 0.3, right: s.smooth.right * 0.7 + m.right * 0.3 }
+      : m;
+    setLive({ ...s.smooth, ...symmetry(s.exercise, s.smooth), warning: false });
+  }, []);
+
+  const [error, setError] = useFaceTracking(webcam, overlay, { ...options, onFaces });
+
+  const stop = useCallback(text => {
+    session.current = null;
+    setPhase('idle');
+    setLive(null);
+    setMessage(text || '');
+  }, []);
+
+  const start = () => {
+    session.current = { exercise, phase: 'prepare', start: performance.now(), restFrames: [], samples: [] };
+    setResult(null);
+    setLive(null);
+    setMessage('');
+    setPhase('prepare');
+  };
+
+  useEffect(() => {
+    if (!['prepare', 'rest', 'move'].includes(phase)) return;
+    const timer = setInterval(() => {
+      const s = session.current;
+      if (!s) return;
+      const elapsed = performance.now() - s.start;
+      setRemaining(Math.max(1, Math.ceil((DURATION[s.phase] - elapsed) / 1000)));
+      if (elapsed < DURATION[s.phase]) return;
+
+      if (s.phase === 'prepare') {
+        Object.assign(s, { phase: 'rest', start: performance.now() });
+        setPhase('rest');
+      } else if (s.phase === 'rest') {
+        if (s.restFrames.length < MIN_FRAMES) {
+          stop('No face detected during the rest measurement. Face the camera in good light, then try again.');
+          return;
+        }
+        Object.assign(s, { phase: 'move', start: performance.now(), rest: averageSnapshots(s.restFrames) });
+        setPhase('move');
+      } else {
+        if (s.samples.length < MIN_FRAMES) {
+          stop('Not enough valid measurements during the movement. Keep your head still and facing the camera, then try again.');
+          return;
+        }
+        // Use a high percentile rather than the maximum to ignore isolated tracking spikes.
+        const left = percentile(s.samples.map(m => m.left), 0.9);
+        const right = percentile(s.samples.map(m => m.right), 0.9);
+        session.current = null;
+        setResult({
+          id: newId(), date: new Date().toISOString(), exercise: s.exercise.id,
+          left, right, ...symmetry(s.exercise, { left, right }),
+        });
+        setLive(null);
+        setPhase('result');
+      }
+    }, 100);
+    return () => clearInterval(timer);
+  }, [phase, stop]);
+
+  const update = ({ list, saved }) => {
+    setHistory(list);
+    setMessage(saved ? '' : NOT_STORED);
+  };
+
+  const saveResult = () => {
+    update(addSession(history, result));
+    setResult(null);
+    setPhase('idle');
+  };
+
+  const deleteOne = s => {
+    if (window.confirm(`Delete the "${exerciseById(s.exercise).label}" session from ${formatDate(s.date)}?`)) {
+      update(removeSession(history, s.id));
+    }
+  };
+
+  const deleteAll = () => {
+    if (window.confirm('Delete the whole history? This cannot be undone.')) update(clearHistory());
+  };
+
+  const exportSessions = async (sessions, filename) => {
+    try {
+      const { exportPdf } = await import('./pdf');
+      await exportPdf(sessions, filename);
+    } catch (cause) {
+      console.error(cause);
+      setMessage('The PDF export failed.');
+    }
+  };
+
+  const running = ['prepare', 'rest', 'move'].includes(phase);
+  const today = new Date().toISOString().slice(0, 10);
+
+  return (
+    <section className="rehab" aria-labelledby="rehab-title">
+      <header>
+        <h1 id="rehab-title">Facial rehabilitation</h1>
+        <p className="disclaimer">{DISCLAIMER}</p>
+      </header>
+
+      <div className="workspace">
+        {error ? <p role="alert">{error}</p> : (
+          <div className="preview mirrored">
+            <Webcam ref={webcam} audio={false} mirrored videoConstraints={constraints}
+              onUserMediaError={() => setError('Check camera permissions and reload.')} />
+            <canvas ref={overlay} width="640" height="480" aria-hidden="true" />
+          </div>
+        )}
+
+        <div className="panel">
+          <fieldset disabled={running}>
+            <legend>Exercise</legend>
+            {EXERCISES.map(e => (
+              <label key={e.id}>
+                <input type="radio" name="exercise" value={e.id} checked={e.id === exerciseId}
+                  onChange={() => { setExerciseId(e.id); setResult(null); setPhase('idle'); }} />
+                {e.label}
+              </label>
+            ))}
+          </fieldset>
+
+          {exercise.kind === 'widening' && (
+            <p className="note">
+              For the cheeks, only the visible widening of the face contour is measured, so the result is indicative only.
+            </p>
+          )}
+
+          <div className="status" aria-live="polite">
+            {phase === 'idle' && <p>{exercise.instruction} Your rest position is measured first.</p>}
+            {(phase === 'prepare' || phase === 'rest') && <p><strong>{remaining} s</strong> {PHASE_TEXT[phase]}</p>}
+            {phase === 'move' && <p><strong>{remaining} s</strong> {exercise.instruction}</p>}
+            {phase === 'result' && result && <ResultText result={result} />}
+            {message && <p className="message" role="alert">{message}</p>}
+          </div>
+
+          {phase === 'move' && live && (
+            <div className="live">
+              {live.warning
+                ? <p className="message">Keep your head still and facing the camera.</p>
+                : <p>Live index: <strong>{live.status === 'ok' ? `${live.index} %` : 'insufficient movement'}</strong></p>}
+              <SideBars left={live.left || 0} right={live.right || 0} exercise={exercise} />
+            </div>
+          )}
+          {phase === 'result' && result && <SideBars left={result.left} right={result.right} exercise={exercise} />}
+
+          <div className="actions">
+            {running && <button type="button" onClick={() => stop()}>Cancel</button>}
+            {!running && phase !== 'result' && <button type="button" className="primary" onClick={start} disabled={!!error}>Start</button>}
+            {phase === 'result' && (
+              <>
+                <button type="button" className="primary" onClick={saveResult}>Save</button>
+                <button type="button" onClick={start}>Try again</button>
+              </>
+            )}
+          </div>
+          <p className="note">
+            Amplitude: how far each side moves from its own rest position, as a % of the distance between the outer eye corners.
+          </p>
+        </div>
+      </div>
+
+      <section className="history" aria-labelledby="history-title">
+        <div className="history-head">
+          <h2 id="history-title">History</h2>
+          {history.length > 0 && (
+            <div className="actions">
+              <button type="button" onClick={() => exportSessions(history, `facial-rehab-${today}.pdf`)}>
+                Export all as PDF
+              </button>
+              <button type="button" className="danger" onClick={deleteAll}>Delete all</button>
+            </div>
+          )}
+        </div>
+        {history.length === 0 && <p>No sessions saved yet.</p>}
+
+        {EXERCISES.map(e => {
+          const sessions = history.filter(s => s.exercise === e.id).sort((a, b) => a.date.localeCompare(b.date));
+          if (!sessions.length) return null;
+          const scored = sessions.filter(s => s.status === 'ok');
+          const skipped = sessions.length - scored.length;
+          return (
+            <article key={e.id} className="exercise-history">
+              <h3>{e.label}</h3>
+              {scored.length > 0 && <ProgressChart sessions={scored} label={e.label} />}
+              {skipped > 0 && (
+                <p className="note">
+                  {skipped} "insufficient movement" session{skipped > 1 ? 's are' : ' is'} not shown on the chart.
+                </p>
+              )}
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Date</th><th>Index</th><th>Left ampl.</th><th>Right ampl.</th><th>Note</th><th><span className="sr-only">Actions</span></th></tr>
+                  </thead>
+                  <tbody>
+                    {[...sessions].reverse().map(s => (
+                      <tr key={s.id}>
+                        <td>{formatDate(s.date)}</td>
+                        <td>{formatIndex(s)}</td>
+                        <td>{formatAmplitude(s.left)}</td>
+                        <td>{formatAmplitude(s.right)}</td>
+                        <td>{weakerText(s)}</td>
+                        <td className="row-actions">
+                          <IconButton label="Download PDF"
+                            onClick={() => exportSessions([s], `session-${e.id}-${s.date.slice(0, 10)}.pdf`)}>
+                            <PdfIcon />
+                          </IconButton>
+                          <IconButton label="Delete" className="danger" onClick={() => deleteOne(s)}>
+                            <TrashIcon />
+                          </IconButton>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </article>
+          );
+        })}
+      </section>
+    </section>
+  );
+}

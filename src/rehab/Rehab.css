@@ -1,0 +1,127 @@
+.rehab {
+  width: min(1100px, 100%);
+  padding: 0 16px 48px;
+  box-sizing: border-box;
+  text-align: left;
+}
+.rehab h1 { font-size: 1.6rem; margin: 8px 0; }
+.rehab h2 { font-size: 1.3rem; margin: 0; }
+.rehab h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+
+.disclaimer {
+  margin: 0 0 20px;
+  padding: 10px 14px;
+  border-left: 4px solid #eda100;
+  background: #33373f;
+  color: #e4e3df;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 640px) minmax(260px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .workspace { grid-template-columns: 1fr; }
+}
+
+.workspace .preview { width: 100%; }
+.preview.mirrored canvas { transform: scaleX(-1); }
+
+.panel fieldset {
+  border: 1px solid #4a4f5b;
+  border-radius: 8px;
+  margin: 0 0 12px;
+  padding: 8px 14px 12px;
+}
+.panel fieldset label { display: block; padding: 4px 0; cursor: pointer; }
+.panel fieldset:disabled label { opacity: 0.6; cursor: default; }
+
+.status { min-height: 3.5em; }
+.status strong { font-size: 1.3rem; margin-right: 6px; }
+.message { color: #ffb4a8; }
+.note { color: #a9adb6; font-size: 0.85rem; line-height: 1.4; }
+
+.score { font-size: 2.4rem; font-weight: 700; margin: 8px 0; }
+.score small { display: block; font-size: 0.95rem; font-weight: 400; color: #c3c2b7; }
+.score.insufficient { font-size: 1.5rem; }
+
+.bars { margin: 8px 0 12px; }
+.bar { display: grid; grid-template-columns: 4.5em 1fr 3em; align-items: center; gap: 8px; margin: 6px 0; }
+.bar .track { height: 10px; background: #3a3f4b; border-radius: 5px; overflow: hidden; }
+.bar .fill { height: 100%; background: #3987e5; border-radius: 5px; transition: width 120ms linear; }
+.bar .value { text-align: right; font-variant-numeric: tabular-nums; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.rehab button, .tabs button {
+  font: inherit;
+  padding: 8px 14px;
+  border-radius: 6px;
+  border: 1px solid #5a606d;
+  background: #353a45;
+  color: inherit;
+  cursor: pointer;
+}
+.rehab button:hover:not(:disabled), .tabs button:hover { background: #414755; }
+.rehab button:disabled { opacity: 0.5; cursor: default; }
+.rehab button.primary { background: #2a78d6; border-color: #2a78d6; }
+.rehab button.primary:hover:not(:disabled) { background: #3987e5; }
+.rehab button.danger { border-color: #9e4a45; color: #ffb4a8; }
+.rehab button:focus-visible, .tabs button:focus-visible { outline: 2px solid #3987e5; outline-offset: 2px; }
+
+.history { margin-top: 36px; }
+.history-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+
+.chart { position: relative; }
+.chart canvas { display: block; border-radius: 6px; }
+.tooltip {
+  position: absolute;
+  width: 150px;
+  padding: 6px 8px;
+  background: #11131a;
+  border: 1px solid #4a4f5b;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  pointer-events: none;
+}
+.tooltip span, .tooltip strong { display: block; }
+
+.table-wrap { overflow-x: auto; }
+.rehab table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.rehab th, .rehab td { padding: 6px 8px; border-bottom: 1px solid #3a3f4b; text-align: left; white-space: nowrap; }
+.rehab th { color: #c3c2b7; font-weight: 600; }
+.row-actions { display: flex; gap: 6px; }
+.rehab .icon-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+}
+/* Hover label, shown to the left so the table's scroll area never clips it. */
+.icon-button::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  right: calc(100% + 6px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 3px 8px;
+  background: #11131a;
+  border: 1px solid #4a4f5b;
+  border-radius: 4px;
+  color: #f0efec;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms;
+}
+.icon-button:hover::after, .icon-button:focus-visible::after { opacity: 1; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
