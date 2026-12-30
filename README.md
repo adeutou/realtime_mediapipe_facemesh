@@ -81,7 +81,13 @@ Open [http://localhost:3000](http://localhost:3000) and allow access to your cam
 npm test -- --watchAll=false
 ```
 
-The tests cover the frame loop, the drawing functions and all the rehabilitation calculations: symmetry index, mirror pairs, synkinesis, comparison and history storage.
+The tests cover:
+
+- the frame loop and the drawing functions;
+- all the rehabilitation calculations: symmetry index, mirror pairs, synkinesis, comparison and history storage;
+- the avatar geometry: centring, scale, mirror, removal of the head rotation and integrity of the face mesh.
+
+The three.js rendering itself is not tested automatically. Check it in the browser.
 
 ### Production build
 
@@ -101,6 +107,9 @@ npx serve -s build
 2. Each new video frame is passed to the MediaPipe Face Mesh model (WebAssembly). The model files are loaded from the jsDelivr CDN.
 3. For each detected face, the model returns 468 normalized landmark coordinates. They are scaled to the canvas size and drawn as mesh lines and points over the video.
 4. In the rehabilitation tab, the same landmarks are converted to face-aligned coordinates and compared with a rest position to measure each side's movement (see [below](#the-symmetry-index)).
+5. In the 3D avatar tab, the landmarks become the vertices of a 3D face rendered with three.js (see [below](#3d-avatar)).
+
+Each tab starts its own tracking when it opens and stops it when you leave it, so only one model runs at a time.
 
 The main code:
 
@@ -124,7 +133,7 @@ The main code:
 
 ## Configuration
 
-**Model options** are in [`src/useFaceTracking.js`](src/useFaceTracking.js). `maxNumFaces` is set per view: 3 in [`src/App.js`](src/App.js) and 1 in the rehabilitation module.
+**Model options** are in [`src/useFaceTracking.js`](src/useFaceTracking.js). `maxNumFaces` is set per view: 3 in [`src/App.js`](src/App.js), and 1 in the rehabilitation module and the 3D avatar.
 
 | Option | Default | Description |
 | --- | --- | --- |
@@ -142,6 +151,14 @@ The main code:
 | Movement threshold $T$ of each exercise | `EXERCISES` in [`src/rehab/metrics.js`](src/rehab/metrics.js) |
 | Colour map levels (15 / 40 / 70 %) | `DEFICIT_LEVELS` in [`src/rehab/asymmetry.js`](src/rehab/asymmetry.js) |
 | Synkinesis limits | `LIMITS` in [`src/rehab/synkinesis.js`](src/rehab/synkinesis.js) |
+
+**3D avatar** settings, in [`src/avatar/AvatarView.js`](src/avatar/AvatarView.js):
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `COLORS` | skin, lips, mouth, eyes | Colour of each region of the face |
+| `SMOOTHING` | `0.6` | Share of the way the avatar moves towards the new pose on each frame. Lower is smoother but lags more; `1` turns smoothing off. |
+| `MIRROR` | `true` | The avatar behaves like a mirror |
 
 ## Facial rehabilitation module
 
@@ -346,6 +363,8 @@ If your browser has WebGL turned off, the tab shows a message instead of the ava
 - **"Not enough valid measurements during the movement."** Too many frames were ignored, usually because the head moved. Keep still and try again.
 - **"Insufficient movement" as a result.** Neither side moved past the exercise threshold. Make the movement wider and hold it during the 5 seconds.
 - **"The history could not be saved on this device."** The browser blocks local storage (for example in a private window). Use a normal window to keep a history.
+- **"3D rendering is not available in this browser."** WebGL is turned off or not supported. Turn on hardware acceleration in the browser settings, or try another browser.
+- **The avatar stays on "Looking for your face…".** No face is detected: check the webcam preview next to the avatar, and face the camera in good light.
 
 ## Releases
 
