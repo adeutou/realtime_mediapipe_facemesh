@@ -1,13 +1,21 @@
-# Realtime MediaPipe Face Mesh
+# FaceMotion Lab
 
-[![Release](https://img.shields.io/github/v/release/adeutou/realtime_mediapipe_facemesh)](https://github.com/adeutou/realtime_mediapipe_facemesh/releases/latest)
-[![Release workflow](https://github.com/adeutou/realtime_mediapipe_facemesh/actions/workflows/release.yml/badge.svg)](https://github.com/adeutou/realtime_mediapipe_facemesh/actions/workflows/release.yml)
+**Real-time facial tracking, 3D visualization and experimental movement analysis, in the browser.**
 
-A React app that tracks **468 3D face landmarks** from your webcam in real time and draws them on top of the video, for up to **3 faces** at once. Everything runs in the browser.
+[![Release](https://img.shields.io/github/v/release/adeutou/facemotion-lab)](https://github.com/adeutou/facemotion-lab/releases/latest)
+[![Release workflow](https://github.com/adeutou/facemotion-lab/actions/workflows/release.yml/badge.svg)](https://github.com/adeutou/facemotion-lab/actions/workflows/release.yml)
 
-It also includes a **facial rehabilitation module** (for example after Bell's palsy). Three guided exercises measure how symmetrically the left and right sides of the face move. A local history shows progress over several weeks.
+FaceMotion Lab uses [MediaPipe Face Mesh](https://github.com/google/mediapipe/blob/master/docs/solutions/face_mesh.md) to follow **468 3D face landmarks** from your webcam. It has three tabs:
 
-A **3D avatar** reproduces your facial expressions and head movements in real time.
+| Tab | What it does |
+| --- | --- |
+| **Face Mesh** | Draws the landmarks and the mesh on the video, for up to 3 faces, with live performance stats |
+| **Facial rehab** | Guided exercises (smile, frown, puff cheeks) that measure how symmetrically the left and right sides of the face move, for example after Bell's palsy. Includes an asymmetry colour map, detection of associated movements, a local history, session comparison and PDF export. |
+| **3D avatar** | A three.js face mesh that reproduces your expressions and, if you want, your head movements |
+
+Everything runs in the browser: the video is never sent to a server. The rehab module is a wellness and follow-up tool. It is experimental and does not make a medical diagnosis.
+
+> This project was previously called *Realtime MediaPipe Face Mesh* (`realtime_mediapipe_facemesh`). Old GitHub links redirect here.
 
 ![facemesh](https://user-images.githubusercontent.com/37555228/214351553-ce151b26-02d5-4f5f-bf5c-fc01aec93f3b.png)
 
@@ -67,8 +75,8 @@ A **3D avatar** reproduces your facial expressions and head movements in real ti
 ### Install and run
 
 ```bash
-git clone https://github.com/adeutou/realtime_mediapipe_facemesh.git
-cd realtime_mediapipe_facemesh
+git clone https://github.com/adeutou/facemotion-lab.git
+cd facemotion-lab
 npm install
 npm start
 ```
@@ -501,7 +509,7 @@ The script opens a visible Chrome window: don't click or close it during the mea
 
 ## Releases
 
-A [GitHub Actions workflow](.github/workflows/release.yml) builds the app and publishes a new [release](https://github.com/adeutou/realtime_mediapipe_facemesh/releases) every time something is merged into `main`. Each release includes the built app as a zip file. The version number is chosen from the commit messages:
+A [GitHub Actions workflow](.github/workflows/release.yml) builds the app and publishes a new [release](https://github.com/adeutou/facemotion-lab/releases) every time something is merged into `main`. Each release includes the built app as a zip file. The version number is chosen from the commit messages:
 
 | Commit message contains | Version bump |
 | --- | --- |
