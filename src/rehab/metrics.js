@@ -3,16 +3,19 @@
 // "Left" and "right" are the person's anatomical sides. In an unmirrored
 // camera image the person's right side appears on the image's left.
 //
-// Every measure compares each side with its own position at rest, in a
-// face-aligned frame: the origin is the nose bridge, the x axis runs from the
-// right outer eye corner to the left one, and distances are expressed in units
-// of the distance between the outer eye corners. This removes the effect of
-// head roll and of distance to the camera.
+// Every measure compares each side with its own position at rest, in a 3D
+// face-aligned frame built from the landmarks' x, y and depth z: the origin is
+// the nose bridge, the u axis runs from the right outer eye corner to the left
+// one, the v axis from the forehead down to the chin, and distances are in
+// units of the distance between the outer eye corners. Measures use the (u, v)
+// coordinates in that frame, so turning, nodding or tilting the head and moving
+// closer to the camera do not change them.
 
 const RIGHT_EYE_OUTER = 33;
 const LEFT_EYE_OUTER = 263;
 const NOSE_BRIDGE = 168;
-const NOSE_TIP = 1;
+const FOREHEAD = 10;
+const CHIN = 152;
 
 export const EXERCISES = [
   {
@@ -52,32 +55,55 @@ export const exerciseById = id => EXERCISES.find(e => e.id === id);
 
 export const LANDMARK_COUNT = 468;
 
-// Maximum change of the nose tip position (in face-frame units) before the
-// head is considered to have turned or tilted since the rest measurement.
-const POSE_TOLERANCE = { u: 0.08, v: 0.12 };
+// Frames where the head has rotated more than this since the rest measurement
+// are ignored: beyond it, landmarks on the far side of the face get less reliable.
+export const MAX_HEAD_ROTATION_DEG = 15;
 
-/** Returns a function mapping a landmark index to face-frame coordinates {u, v}. */
-export function faceFrame(points, aspect = 4 / 3) {
-  const at = i => ({ x: points[i].x * aspect, y: points[i].y });
-  const r = at(RIGHT_EYE_OUTER), l = at(LEFT_EYE_OUTER), o = at(NOSE_BRIDGE);
-  const dx = l.x - r.x, dy = l.y - r.y;
-  const scale = Math.hypot(dx, dy) || 1;
-  const ex = dx / scale, ey = dy / scale;
-  return i => {
-    const q = at(i);
-    const x = q.x - o.x, y = q.y - o.y;
-    return { u: (x * ex + y * ey) / scale, v: (y * ex - x * ey) / scale };
-  };
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const scaled = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const unit = a => scaled(a, 1 / (Math.sqrt(dot(a, a)) || 1));
+
+/** Orthonormal head axes from the u axis and an approximate v axis. */
+function axes(eyes, down) {
+  const ex = unit(eyes);
+  let ey = sub(down, scaled(ex, dot(down, ex)));
+  // Without a usable forehead-chin direction, fall back to the image plane.
+  if (dot(ey, ey) < 1e-12) ey = [-ex[1], ex[0], 0];
+  ey = unit(ey);
+  return { ex, ey, ez: cross(ex, ey) };
 }
 
-/** Face-frame coordinates of every landmark (index -> {u, v}). */
+/**
+ * Returns a function mapping a landmark index to face-frame coordinates {u, v}.
+ * Landmarks are {x, y, z} as returned by MediaPipe (x, y normalized to the image
+ * width and height, z on the same scale as x); a missing z counts as 0.
+ * The function also carries the head orientation, as `basis`.
+ */
+export function faceFrame(points, aspect = 4 / 3) {
+  const at = i => [points[i].x * aspect, points[i].y, (points[i].z || 0) * aspect];
+  const r = at(RIGHT_EYE_OUTER), l = at(LEFT_EYE_OUTER), o = at(NOSE_BRIDGE);
+  const eyes = sub(l, r);
+  const scale = Math.sqrt(dot(eyes, eyes)) || 1;
+  const basis = axes(eyes, sub(at(CHIN), at(FOREHEAD)));
+  const frame = i => {
+    const d = sub(at(i), o);
+    return { u: dot(d, basis.ex) / scale, v: dot(d, basis.ey) / scale };
+  };
+  frame.basis = basis;
+  return frame;
+}
+
+/** Face-frame coordinates of every landmark (index -> {u, v}), plus the head orientation. */
 export function snapshot(frame, count = LANDMARK_COUNT) {
   const result = [];
   for (let i = 0; i < count; i++) result.push(frame(i));
+  result.basis = frame.basis;
   return result;
 }
 
-/** Averages several snapshots into a single rest position. */
+/** Averages several snapshots into a single rest position (and rest head orientation). */
 export function averageSnapshots(snapshots) {
   const result = [];
   for (let i = 0; i < snapshots[0].length; i++) {
@@ -85,13 +111,23 @@ export function averageSnapshots(snapshots) {
     for (const s of snapshots) { u += s[i].u; v += s[i].v; }
     result[i] = { u: u / snapshots.length, v: v / snapshots.length };
   }
+  if (snapshots.every(s => s.basis)) {
+    const sum = key => snapshots.reduce((acc, s) => [acc[0] + s.basis[key][0], acc[1] + s.basis[key][1], acc[2] + s.basis[key][2]], [0, 0, 0]);
+    result.basis = axes(sum('ex'), sum('ey'));
+  }
   return result;
 }
 
-/** True when the head has turned or tilted too much since the rest measurement. */
+/** Angle, in degrees, of the head rotation between two orientations. */
+export function rotationBetween(a, b) {
+  const trace = dot(a.ex, b.ex) + dot(a.ey, b.ey) + dot(a.ez, b.ez);
+  return (Math.acos(Math.max(-1, Math.min(1, (trace - 1) / 2))) * 180) / Math.PI;
+}
+
+/** True when the head has turned, nodded or tilted too much since the rest measurement. */
 export function poseChanged(rest, frame) {
-  const now = frame(NOSE_TIP), then = rest[NOSE_TIP];
-  return Math.abs(now.u - then.u) > POSE_TOLERANCE.u || Math.abs(now.v - then.v) > POSE_TOLERANCE.v;
+  if (!rest.basis || !frame.basis) return false;
+  return rotationBetween(rest.basis, frame.basis) > MAX_HEAD_ROTATION_DEG;
 }
 
 function sideMovement(exercise, indices, rest, frame) {

@@ -223,7 +223,7 @@ async function runVariant(chrome, url, video, runs, seconds, avatarSeconds) {
 
 const mean = values => values.reduce((s, v) => s + v, 0) / values.length;
 const sd = values => { const m = mean(values); return Math.sqrt(mean(values.map(v => (v - m) ** 2))); };
-const toLandmarks = points => points.map(([x, y]) => ({ x, y }));
+const toLandmarks = points => points.map(([x, y, z]) => ({ x, y, z }));
 
 /** Per-landmark standard deviation of the face-frame position, in eye-distance units. */
 function jitter(recording) {

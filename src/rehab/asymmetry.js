@@ -21,6 +21,8 @@ export const DEFICIT_LEVELS = [
 /**
  * Pairs each right-side landmark with the left-side landmark closest to its
  * mirror image (u -> -u). `rest` is an array of face-frame points {u, v}.
+ * The app uses the fixed table MIRROR_PAIRS (mirrorPairs.js), computed with
+ * this function from MediaPipe's symmetric canonical face.
  */
 export function mirrorPairs(rest) {
   const left = [];
