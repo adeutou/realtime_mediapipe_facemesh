@@ -144,7 +144,7 @@ A_L = P_{90}\big(a_L(t)\big) ,\qquad A_R = P_{90}\big(a_R(t)\big)
 SI =
 \begin{cases}
 \text{insufficient movement} & \text{if } \max(A_L, A_R) < T \\[4pt]
-\operatorname{round}\left(100 \times \dfrac{\min(A_L, A_R)}{\max(A_L, A_R)}\right) \% & \text{otherwise}
+\mathrm{round}\left(100 \times \dfrac{\min(A_L, A_R)}{\max(A_L, A_R)}\right) \% & \text{otherwise}
 \end{cases}
 ```
 
@@ -172,7 +172,7 @@ A_R = \frac{(7.2 + 6.0)/2}{120} = 0.055
 $\max(A_L, A_R) = 0.110 \ge T = 0.040$, so the index is computed:
 
 ```math
-SI = \operatorname{round}\left(100 \times \frac{0.055}{0.110}\right) = 50\ \% \quad\text{(right side moves less)}
+SI = \mathrm{round}\left(100 \times \frac{0.055}{0.110}\right) = 50\ \% \quad\text{(right side moves less)}
 ```
 
 **Frown, insufficient movement.** $A_L = 0.012$ and $A_R = 0.010$. Both are below $T = 0.025$, so the app shows *Insufficient movement*. A plain ratio would have given a misleading 83 %.
@@ -181,7 +181,7 @@ SI = \operatorname{round}\left(100 \times \frac{0.055}{0.110}\right) = 50\ \% \q
 
 ```math
 A_L = 0.735 - 0.700 = 0.035 ,\qquad A_R = 0.704 - 0.690 = 0.014 ,\qquad
-SI = \operatorname{round}\left(100 \times \frac{0.014}{0.035}\right) = 40\ \%
+SI = \mathrm{round}\left(100 \times \frac{0.014}{0.035}\right) = 40\ \%
 ```
 
 **Progress over several weeks (smile, fictional):**
