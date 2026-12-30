@@ -217,3 +217,4 @@ A [GitHub Actions workflow](.github/workflows/release.yml) builds the app and pu
 - [MediaPipe Face Mesh](https://www.npmjs.com/package/@mediapipe/face_mesh)
 - [react-webcam](https://www.npmjs.com/package/react-webcam)
 - [jsPDF](https://www.npmjs.com/package/jspdf) (PDF export, in the browser)
+
