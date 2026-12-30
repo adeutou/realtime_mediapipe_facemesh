@@ -4,13 +4,16 @@ import { track, paint } from './tracking';
 
 /**
  * Runs MediaPipe Face Mesh on the webcam video and paints `layers` on the
- * overlay canvas. `onFaces` (optional) receives the landmarks of every frame.
- * Returns [error, setError].
+ * overlay canvas. `onFaces` (optional) receives the landmarks of every frame
+ * and can draw more on the canvas. `layers` and `onFaces` can change at any
+ * time without restarting the model. Returns [error, setError].
  */
 export default function useFaceTracking(webcam, overlay, { layers, maxNumFaces, onFaces }) {
   const [error, setError] = useState('');
   const callback = useRef(onFaces);
   callback.current = onFaces;
+  const currentLayers = useRef(layers);
+  currentLayers.current = layers;
 
   useEffect(() => {
     if (error) return;
@@ -28,14 +31,14 @@ export default function useFaceTracking(webcam, overlay, { layers, maxNumFaces, 
     return track(video, model,
       result => {
         const faces = result.multiFaceLandmarks || [];
-        paint(ctx, faces, layers);
-        if (callback.current) callback.current(faces, video);
+        paint(ctx, faces, currentLayers.current);
+        if (callback.current) callback.current(faces, video, ctx);
       },
       cause => {
         console.error(cause);
         setError('Face tracking failed. Check your connection and reload.');
       });
-  }, [error, layers, maxNumFaces, webcam, overlay]);
+  }, [error, maxNumFaces, webcam, overlay]);
 
   return [error, setError];
 }

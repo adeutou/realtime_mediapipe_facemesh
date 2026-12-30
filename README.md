@@ -13,6 +13,7 @@ It also includes a **facial rehabilitation module** (for example after Bell's pa
 
 - Real-time face landmark detection with [MediaPipe Face Mesh](https://github.com/google/mediapipe/blob/master/docs/solutions/face_mesh.md)
 - Draws the full mesh plus the outlines of the eyes, lips and face oval on an HTML canvas
+- Overlays the 468 facial landmark points on the webcam; mesh lines and points can each be turned on or off (*Display* options)
 - Tracks several faces at the same time (up to 3)
 - Runs in your browser: no frames are uploaded to a server
 - Light on the CPU: it handles each new video frame only once, waits for the model before taking the next frame, and pauses while the tab is hidden
@@ -81,7 +82,7 @@ You can change these model options in [`src/useFaceTracking.js`](src/useFaceTrac
 | `minDetectionConfidence` | `0.5` | Minimum confidence for a face to be detected |
 | `minTrackingConfidence` | `0.5` | Minimum confidence for landmarks to keep being tracked |
 
-You can change the mesh colors and line widths in the `layers` array in [`src/App.js`](src/App.js).
+You can change the mesh colors and line widths in the `layers` array in [`src/App.js`](src/App.js), and the color and size of the landmark points in `POINTS` in the same file.
 
 ## Facial rehabilitation module
 
@@ -95,6 +96,8 @@ You can change the mesh colors and line widths in the `layers` array in [`src/Ap
 2. **Rest (3 s):** keep a relaxed face. The app averages the position of each landmark to get your rest position.
 3. **Movement (5 s):** do the exercise and hold it. The live index and the left/right amplitude bars update on every frame.
 4. **Result:** save it to the history or try again.
+
+With *Show facial points*, the 468 landmarks are drawn on the webcam and the points used by the selected exercise are highlighted in white, so you can check that they follow your face correctly.
 
 Frames where the head has turned or tilted since the rest measurement are ignored, so a head movement is not counted as facial movement. The video is mirrored, so your left side appears on the left of the screen.
 
