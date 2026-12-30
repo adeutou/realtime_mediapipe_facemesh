@@ -56,3 +56,23 @@ export function paint(ctx, faces, layers) {
     }
   }
 }
+
+/**
+ * Draws landmarks as dots, in a single path per call. `indices` selects the
+ * landmarks to draw (all of them when omitted).
+ */
+export function paintPoints(ctx, faces, { color, radius, indices }) {
+  const { width, height } = ctx.canvas;
+  ctx.beginPath();
+  for (const points of faces) {
+    for (const i of indices || points.keys()) {
+      const p = points[i];
+      if (!p) continue;
+      const x = p.x * width, y = p.y * height;
+      ctx.moveTo(x + radius, y);
+      ctx.arc(x, y, radius, 0, 2 * Math.PI);
+    }
+  }
+  ctx.fillStyle = color;
+  ctx.fill();
+}

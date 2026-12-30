@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import * as mesh from '@mediapipe/face_mesh';
 import Webcam from 'react-webcam';
 import useFaceTracking from '../useFaceTracking';
+import { paintPoints } from '../tracking';
 import {
   EXERCISES, exerciseById, faceFrame, snapshot, averageSnapshots,
   poseChanged, measure, symmetry, percentile,
@@ -25,6 +26,8 @@ const PHASE_TEXT = {
   rest: 'Stay still with a relaxed face: measuring your rest position.',
 };
 const MIN_FRAMES = 5;
+const ALL_POINTS = { color: 'rgba(127, 227, 255, 0.7)', radius: 1.4 };
+const MEASURED_POINTS = { color: '#ffffff', radius: 3 };
 const NOT_STORED = 'The history could not be saved on this device (storage unavailable).';
 
 const PdfIcon = () => (
@@ -114,9 +117,19 @@ export default function Rehab() {
   const [showColors, setShowColors] = useState(true);
   const colors = useRef(showColors);
   colors.current = showColors;
+  const [showPoints, setShowPoints] = useState(true);
+  const points = useRef(showPoints);
+  points.current = showPoints;
   const exercise = exerciseById(exerciseId);
+  const currentExercise = useRef(exercise);
+  currentExercise.current = exercise;
 
-  const onFaces = useCallback((faces, video) => {
+  const onFaces = useCallback((faces, video, ctx) => {
+    if (points.current && faces[0]) {
+      const { left, right } = currentExercise.current;
+      paintPoints(ctx, faces, ALL_POINTS);
+      paintPoints(ctx, faces, { ...MEASURED_POINTS, indices: [...left, ...right] });
+    }
     const s = session.current;
     if (!s || !faces[0]) return;
     const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 4 / 3;
@@ -133,8 +146,8 @@ export default function Rehab() {
     // Per-landmark displacement, smoothed over time so the colours don't flicker.
     const moved = displacements(s.rest, snapshot(frame));
     s.moved = s.moved ? s.moved.map((value, i) => value * 0.7 + moved[i] * 0.3) : moved;
-    if (colors.current && overlay.current) {
-      paintAsymmetry(overlay.current.getContext('2d'), faces[0],
+    if (colors.current) {
+      paintAsymmetry(ctx, faces[0],
         asymmetryMap(s.pairs, s.moved, s.exercise.threshold / 2));
     }
 
@@ -263,6 +276,16 @@ export default function Rehab() {
             ))}
           </fieldset>
 
+          <label className="toggle">
+            <input type="checkbox" checked={showPoints} onChange={event => setShowPoints(event.target.checked)} />
+            Show facial points
+          </label>
+          {showPoints && (
+            <p className="note points-legend">
+              <span className="swatch measured" /> Points measured for this exercise
+              <span className="swatch all" /> Other facial points
+            </p>
+          )}
           <label className="toggle">
             <input type="checkbox" checked={showColors} onChange={event => setShowColors(event.target.checked)} />
             Show asymmetry colours

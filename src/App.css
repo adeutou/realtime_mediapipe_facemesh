@@ -24,3 +24,13 @@
   object-fit: fill;
 }
 .preview canvas { pointer-events: none; }
+.display-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  border: 1px solid #4a4f5b;
+  border-radius: 8px;
+  padding: 6px 14px 10px;
+  margin: 0 16px;
+}
+.display-options label { display: flex; align-items: center; gap: 8px; cursor: pointer; }

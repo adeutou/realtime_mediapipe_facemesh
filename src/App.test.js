@@ -1,4 +1,4 @@
-import { track, paint } from './tracking';
+import { track, paint, paintPoints } from './tracking';
 
 test('waits for inference, skips repeated frames and ignores late results', async () => {
   let next, finish, result;
@@ -44,4 +44,18 @@ test('batches edges per layer and clears stale landmarks', () => {
   expect(ctx.moveTo).toHaveBeenCalledWith(320,240);
   paint(ctx, [], [layer]);
   expect(ctx.clearRect).toHaveBeenCalledTimes(2);
+});
+
+test('draws landmark points in one path, optionally only selected ones', () => {
+  const ctx = {canvas: {width:640, height:480}, beginPath:jest.fn(), moveTo:jest.fn(),
+    arc:jest.fn(), fill:jest.fn()};
+  const points = [{x:0.5,y:0.5},{x:0.25,y:0.5},{x:1,y:1}];
+  paintPoints(ctx, [points, points], {color:'white', radius:2});
+  expect(ctx.arc).toHaveBeenCalledTimes(6);
+  expect(ctx.fill).toHaveBeenCalledTimes(1);
+  expect(ctx.arc).toHaveBeenCalledWith(320, 240, 2, 0, 2 * Math.PI);
+  ctx.arc.mockClear();
+  paintPoints(ctx, [points], {color:'white', radius:3, indices:[1, 7]});
+  expect(ctx.arc).toHaveBeenCalledTimes(1);
+  expect(ctx.arc).toHaveBeenCalledWith(160, 240, 3, 0, 2 * Math.PI);
 });
