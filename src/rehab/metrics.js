@@ -50,7 +50,7 @@ export const EXERCISES = [
 
 export const exerciseById = id => EXERCISES.find(e => e.id === id);
 
-const TRACKED = [...new Set([NOSE_TIP, ...EXERCISES.flatMap(e => [...e.left, ...e.right])])];
+export const LANDMARK_COUNT = 468;
 
 // Maximum change of the nose tip position (in face-frame units) before the
 // head is considered to have turned or tilted since the rest measurement.
@@ -70,17 +70,17 @@ export function faceFrame(points, aspect = 4 / 3) {
   };
 }
 
-/** Face-frame coordinates of every landmark used by the exercises. */
-export function snapshot(frame) {
-  const result = {};
-  for (const i of TRACKED) result[i] = frame(i);
+/** Face-frame coordinates of every landmark (index -> {u, v}). */
+export function snapshot(frame, count = LANDMARK_COUNT) {
+  const result = [];
+  for (let i = 0; i < count; i++) result.push(frame(i));
   return result;
 }
 
 /** Averages several snapshots into a single rest position. */
 export function averageSnapshots(snapshots) {
-  const result = {};
-  for (const i of TRACKED) {
+  const result = [];
+  for (let i = 0; i < snapshots[0].length; i++) {
     let u = 0, v = 0;
     for (const s of snapshots) { u += s[i].u; v += s[i].v; }
     result[i] = { u: u / snapshots.length, v: v / snapshots.length };

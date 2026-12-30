@@ -125,3 +125,8 @@
   position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip: rect(0 0 0 0); white-space: nowrap;
 }
+
+.toggle { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; cursor: pointer; }
+.legend ul { list-style: none; margin: 6px 0 12px; padding: 0; }
+.legend li { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 0.9rem; }
+.legend .swatch { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.6); flex: none; }
