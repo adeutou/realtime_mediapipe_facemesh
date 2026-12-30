@@ -9,7 +9,12 @@ import {
 } from './metrics';
 import { displacements, asymmetryMap, paintAsymmetry, DEFICIT_LEVELS } from './asymmetry';
 import { MIRROR_PAIRS } from './mirrorPairs';
-import { loadHistory, addSession, removeSession, clearHistory, newId } from './history';
+import { loadHistory, saveHistory, addSession, removeSession, removeProfileSessions, newId } from './history';
+import {
+  loadProfiles, saveProfiles, ensureProfiles, createProfile, renameProfile, selectProfile,
+  deleteProfile, activeProfile, sessionsOf, fileSlug,
+} from './profiles';
+import ProfileBar from './ProfileBar';
 import { WATCHED, watchedMovement, assessSynkinesis } from './synkinesis';
 import {
   DISCLAIMER, SYNKINESIS_NOTE, formatDate, formatIndex, formatAmplitude, weakerText,
@@ -36,6 +41,16 @@ const ALL_POINTS = { color: 'rgba(127, 227, 255, 0.7)', radius: 1.4 };
 const MEASURED_POINTS = { color: '#ffffff', radius: 3 };
 const SYNKINESIS_POINTS = { color: '#c49bff', radius: 4.5 };
 const NOT_STORED = 'The history could not be saved on this device (storage unavailable).';
+
+/** Loads the profiles and the history, and gives old sessions to the first profile. */
+function loadStore() {
+  const { state, history, changed, historyChanged } = ensureProfiles(loadProfiles(), loadHistory());
+  if (changed) saveProfiles(state);
+  if (historyChanged) saveHistory(history);
+  return { profiles: state, history };
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 const PdfIcon = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8"
@@ -132,7 +147,13 @@ export default function Rehab() {
   const [live, setLive] = useState(null);
   const [result, setResult] = useState(null);
   const [message, setMessage] = useState('');
-  const [history, setHistory] = useState(loadHistory);
+  const [store] = useState(loadStore);
+  const [history, setHistory] = useState(store.history);
+  const [profiles, setProfiles] = useState(store.profiles);
+  const profile = activeProfile(profiles);
+  const sessions = sessionsOf(history, profile.id);
+  const counts = {};
+  for (const s of history) counts[s.profileId] = (counts[s.profileId] || 0) + 1;
   const [showColors, setShowColors] = useState(true);
   const colors = useRef(showColors);
   colors.current = showColors;
@@ -198,7 +219,9 @@ export default function Rehab() {
   }, []);
 
   const start = () => {
-    session.current = { exercise, phase: 'prepare', start: performance.now(), restFrames: [], samples: [], watch: [] };
+    session.current = {
+      exercise, profileId: profile.id, phase: 'prepare', start: performance.now(), restFrames: [], samples: [], watch: [],
+    };
     setResult(null);
     setLive(null);
     setMessage('');
@@ -239,7 +262,7 @@ export default function Rehab() {
         });
         session.current = null;
         setResult({
-          id: newId(), date: new Date().toISOString(), exercise: s.exercise.id,
+          id: newId(), profileId: s.profileId, date: new Date().toISOString(), exercise: s.exercise.id,
           left, right, ...symmetry(s.exercise, { left, right }), synkinesis,
         });
         setLive(null);
@@ -267,13 +290,34 @@ export default function Rehab() {
   };
 
   const deleteAll = () => {
-    if (window.confirm('Delete the whole history? This cannot be undone.')) update(clearHistory());
+    if (window.confirm(`Delete all the sessions of "${profile.name}"? This cannot be undone.`)) {
+      update(removeProfileSessions(history, profile.id));
+    }
   };
 
-  const exportSessions = async (sessions, filename) => {
+  const updateProfiles = next => {
+    setProfiles(next);
+    if (!saveProfiles(next)) setMessage(NOT_STORED);
+  };
+  const leaveResult = () => { setResult(null); setPhase('idle'); setMessage(''); };
+
+  const switchProfile = id => { leaveResult(); updateProfiles(selectProfile(profiles, id)); };
+  const addProfile = name => { leaveResult(); updateProfiles(createProfile(profiles, name)); };
+  const renameActive = name => updateProfiles(renameProfile(profiles, profile.id, name));
+  const deleteActive = () => {
+    const count = counts[profile.id] || 0;
+    const what = count ? ` and its ${plural(count, 'session')}` : '';
+    if (!window.confirm(`Delete the profile "${profile.name}"${what}? This cannot be undone.`)) return;
+    const next = deleteProfile(profiles, history, profile.id);
+    leaveResult();
+    update({ list: next.history, saved: saveHistory(next.history) });
+    updateProfiles(next.state);
+  };
+
+  const exportSessions = async (list, filename) => {
     try {
       const { exportPdf } = await import('./pdf');
-      await exportPdf(sessions, filename);
+      await exportPdf(list, filename, profile.name);
     } catch (cause) {
       console.error(cause);
       setMessage('The PDF export failed.');
@@ -283,7 +327,8 @@ export default function Rehab() {
   const exportComparison = async c => {
     try {
       const { exportComparisonPdf } = await import('./pdf');
-      await exportComparisonPdf(c, `comparison-${c.a.exercise}-${c.a.date.slice(0, 10)}-${c.b.date.slice(0, 10)}.pdf`);
+      await exportComparisonPdf(c,
+        `comparison-${slug}-${c.a.exercise}-${c.a.date.slice(0, 10)}-${c.b.date.slice(0, 10)}.pdf`, profile.name);
     } catch (cause) {
       console.error(cause);
       setMessage('The PDF export failed.');
@@ -292,6 +337,7 @@ export default function Rehab() {
 
   const running = ['prepare', 'rest', 'move'].includes(phase);
   const today = new Date().toISOString().slice(0, 10);
+  const slug = fileSlug(profile.name);
 
   return (
     <section className="rehab" aria-labelledby="rehab-title">
@@ -299,6 +345,9 @@ export default function Rehab() {
         <h1 id="rehab-title">Facial rehabilitation</h1>
         <p className="disclaimer">{DISCLAIMER}</p>
       </header>
+
+      <ProfileBar state={profiles} counts={counts} disabled={running || phase === 'result'}
+        onSelect={switchProfile} onCreate={addProfile} onRename={renameActive} onDelete={deleteActive} />
 
       <div className="workspace">
         {error ? <p role="alert">{error}</p> : (
@@ -390,23 +439,23 @@ export default function Rehab() {
 
       <section className="history" aria-labelledby="history-title">
         <div className="history-head">
-          <h2 id="history-title">History</h2>
-          {history.length > 0 && (
+          <h2 id="history-title">History: {profile.name}</h2>
+          {sessions.length > 0 && (
             <div className="actions">
-              <button type="button" onClick={() => exportSessions(history, `facial-rehab-${today}.pdf`)}>
+              <button type="button" onClick={() => exportSessions(sessions, `facial-rehab-${slug}-${today}.pdf`)}>
                 Export all as PDF
               </button>
               <button type="button" className="danger" onClick={deleteAll}>Delete all</button>
             </div>
           )}
         </div>
-        {history.length === 0 && <p>No sessions saved yet.</p>}
+        {sessions.length === 0 && <p>No sessions saved yet for this profile.</p>}
 
         {EXERCISES.map(e => {
-          const sessions = history.filter(s => s.exercise === e.id).sort((a, b) => a.date.localeCompare(b.date));
-          if (!sessions.length) return null;
-          const scored = sessions.filter(s => s.status === 'ok');
-          const skipped = sessions.length - scored.length;
+          const rows = sessions.filter(s => s.exercise === e.id).sort((a, b) => a.date.localeCompare(b.date));
+          if (!rows.length) return null;
+          const scored = rows.filter(s => s.status === 'ok');
+          const skipped = rows.length - scored.length;
           return (
             <article key={e.id} className="exercise-history">
               <h3>{e.label}</h3>
@@ -422,7 +471,7 @@ export default function Rehab() {
                     <tr><th>Date</th><th>Index</th><th>Left ampl.</th><th>Right ampl.</th><th>Note</th><th>Associated movement</th><th><span className="sr-only">Actions</span></th></tr>
                   </thead>
                   <tbody>
-                    {[...sessions].reverse().map(s => (
+                    {[...rows].reverse().map(s => (
                       <tr key={s.id}>
                         <td>{formatDate(s.date)}</td>
                         <td>{formatIndex(s)}</td>
@@ -432,7 +481,7 @@ export default function Rehab() {
                         <td>{synkinesisShort(s)}</td>
                         <td className="row-actions">
                           <IconButton label="Download PDF"
-                            onClick={() => exportSessions([s], `session-${e.id}-${s.date.slice(0, 10)}.pdf`)}>
+                            onClick={() => exportSessions([s], `session-${slug}-${e.id}-${s.date.slice(0, 10)}.pdf`)}>
                             <PdfIcon />
                           </IconButton>
                           <IconButton label="Delete" className="danger" onClick={() => deleteOne(s)}>
@@ -449,10 +498,10 @@ export default function Rehab() {
         })}
       </section>
 
-      {history.length > 0 && (
+      {sessions.length > 0 && (
         <section className="history" aria-labelledby="compare-title">
           <h2 id="compare-title">Compare two sessions</h2>
-          <Compare history={history} onExport={exportComparison} />
+          <Compare key={profile.id} history={sessions} onExport={exportComparison} />
         </section>
       )}
     </section>

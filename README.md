@@ -10,7 +10,7 @@ FaceMotion Lab uses [MediaPipe Face Mesh](https://github.com/google/mediapipe/bl
 | Tab | What it does |
 | --- | --- |
 | **Face Mesh** | Draws the landmarks and the mesh on the video, for up to 3 faces, with live performance stats |
-| **Facial rehab** | Guided exercises (smile, frown, puff cheeks) that measure how symmetrically the left and right sides of the face move, for example after Bell's palsy. Includes an asymmetry colour map, detection of associated movements, a local history, session comparison and PDF export. |
+| **Facial rehab** | Guided exercises (smile, frown, puff cheeks) that measure how symmetrically the left and right sides of the face move, for example after Bell's palsy. Includes several patient profiles, an asymmetry colour map, detection of associated movements, a local history, session comparison and PDF export. |
 | **3D avatar** | A three.js face mesh that reproduces your expressions and, if you want, your head movements |
 
 Everything runs in the browser: the video is never sent to a server. The rehab module is a wellness and follow-up tool. It is experimental and does not make a medical diagnosis.
@@ -31,6 +31,7 @@ Everything runs in the browser: the video is never sent to a server. The rehab m
   - [Worked example (fictional data)](#worked-example-fictional-data)
   - [Asymmetry colour map](#asymmetry-colour-map)
   - [Associated movements (synkinesis)](#associated-movements-synkinesis)
+  - [Patient profiles](#patient-profiles)
   - [History, comparison and PDF export](#history-comparison-and-pdf-export)
 - [3D avatar](#3d-avatar)
 - [Measured performance](#measured-performance)
@@ -49,6 +50,7 @@ Everything runs in the browser: the video is never sent to a server. The rehab m
 
 **Facial rehab tab**
 
+- Several **patient profiles** on the same device, each with its own history
 - Three guided exercises: smile, frown and puff cheeks
 - A live left/right **symmetry index**. Each side is compared with its own rest position, and the app reports *insufficient movement* instead of a false 100 %.
 - An **asymmetry colour map** that shows which zones of the face move less than their mirror zone
@@ -94,7 +96,7 @@ npm test -- --watchAll=false
 The tests cover:
 
 - the frame loop and the drawing functions;
-- all the rehabilitation calculations: symmetry index, mirror pairs, synkinesis, comparison and history storage;
+- all the rehabilitation calculations: symmetry index, mirror pairs, synkinesis, comparison, history storage and patient profiles;
 - head rotations on MediaPipe's reference face: a rotation alone must not be measured as facial movement, and frames beyond 15° must be ignored;
 - the avatar geometry: centring, scale, mirror, removal of the head rotation and integrity of the face mesh.
 
@@ -135,6 +137,7 @@ The main code:
 | [`src/rehab/synkinesis.js`](src/rehab/synkinesis.js) | Detection of possible synkinesis |
 | [`src/rehab/comparison.js`](src/rehab/comparison.js), [`src/rehab/Compare.js`](src/rehab/Compare.js) | Comparison between two sessions |
 | [`src/rehab/history.js`](src/rehab/history.js) | Session history stored in the browser (`localStorage`) |
+| [`src/rehab/profiles.js`](src/rehab/profiles.js), [`src/rehab/ProfileBar.js`](src/rehab/ProfileBar.js) | Patient profiles: creation, renaming, deletion and the active profile |
 | [`src/rehab/chart.js`](src/rehab/chart.js), [`src/rehab/ProgressChart.js`](src/rehab/ProgressChart.js) | Progress chart, shared by the screen and the PDF |
 | [`src/rehab/pdf.js`](src/rehab/pdf.js) | PDF exports, generated in the browser with jsPDF |
 | [`src/rehab/format.js`](src/rehab/format.js) | Texts shown to the user: disclaimer, dates, values |
@@ -176,7 +179,7 @@ The main code:
 
 > **Wellness tool, not a medical device.** The module helps you follow your rehabilitation exercises between appointments. It does not make any diagnosis and does not replace the advice of a doctor or physiotherapist. The symmetry index and the synkinesis indicator are **experimental** and have not been clinically validated.
 
-**Privacy:** all calculations run in the browser. The video is never sent to a server, and the history is stored on the device only (`localStorage`). PDFs are also generated in the browser.
+**Privacy:** all calculations run in the browser. The video is never sent to a server, and the profiles and the history are stored on the device only (`localStorage`). PDFs are also generated in the browser.
 
 ### How a session works
 
@@ -338,12 +341,26 @@ As for the amplitudes, each side keeps the 90th percentile over the movement pha
 
 If both sides have the same associated movement, the gap stays small and nothing is flagged. The indicator is meant to spot a one-sided movement, not to rule synkinesis out.
 
+### Patient profiles
+
+Several people can use the module on the same device, for example a physiotherapist who follows several patients. Each profile has its own history, progress charts, comparison and PDF exports.
+
+- Choose the active profile in *Patient profile*. Each new session is saved in the active profile.
+- *New profile* creates a profile and makes it active. *Rename* changes the name of the active profile. Names must be unique and at most 40 characters long.
+- *Delete profile* deletes the active profile **and all its sessions**, after confirmation. If it was the only profile, a new empty *Profile 1* is created.
+- You cannot change profile while an exercise is running or a result has not been saved yet, so a result always goes to the profile it was measured for.
+- The PDF exports show the profile name, and the file names include it (for example `facial-rehab-patient-a-2026-12-30.pdf`).
+
+Sessions saved before this feature existed are moved into a first profile called *Profile 1*, so no history is lost.
+
+**Privacy.** Profiles are stored in this browser only, like the history. Nothing is sent to a server, and there is no account or password: anyone who can use this browser can see all the profiles. Use initials or a pseudonym rather than a full name.
+
 ### History, comparison and PDF export
 
-**History.** Saved sessions are grouped by exercise, each with a progress chart of the symmetry index (hover a point for its details) and a table of sessions: date, index, left and right amplitudes, weaker side and associated movement. Sessions with insufficient movement are listed but not drawn on the chart.
+**History.** The history shows the sessions of the active profile. Saved sessions are grouped by exercise, each with a progress chart of the symmetry index (hover a point for its details) and a table of sessions: date, index, left and right amplitudes, weaker side and associated movement. Sessions with insufficient movement are listed but not drawn on the chart.
 
 - The PDF icon downloads one session as PDF; the trash icon deletes it (after confirmation).
-- *Export all as PDF* downloads the whole history, with one chart and table per exercise. *Delete all* clears it.
+- *Export all as PDF* downloads the whole history, with one chart and table per exercise. *Delete all* deletes all the sessions of the active profile.
 
 **Comparison.** *Compare two sessions* puts two sessions of the same exercise side by side (by default the oldest and the newest), with the change between them:
 

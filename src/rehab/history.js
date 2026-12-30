@@ -13,7 +13,7 @@ export function loadHistory() {
   }
 }
 
-function save(list) {
+export function saveHistory(list) {
   try {
     localStorage.setItem(KEY, JSON.stringify(list));
     return true;
@@ -25,18 +25,24 @@ function save(list) {
 /** Each function returns the new list and whether it could be stored. */
 export function addSession(list, session) {
   const next = [...list, session];
-  return { list: next, saved: save(next) };
+  return { list: next, saved: saveHistory(next) };
 }
 
 export function removeSession(list, id) {
   const next = list.filter(s => s.id !== id);
-  return { list: next, saved: save(next) };
+  return { list: next, saved: saveHistory(next) };
 }
 
 export function clearHistory() {
-  return { list: [], saved: save([]) };
+  return { list: [], saved: saveHistory([]) };
 }
 
 export function newId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** Deletes every session of one profile and keeps the others. */
+export function removeProfileSessions(list, profileId) {
+  const next = list.filter(s => s.profileId !== profileId);
+  return { list: next, saved: saveHistory(next) };
 }

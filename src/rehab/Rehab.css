@@ -162,3 +162,28 @@
 .compare-summary { font-size: 1.05rem; }
 .compare th[scope="row"] { color: #c3c2b7; font-weight: 600; }
 .compare thead small { font-weight: 400; color: #a9adb6; }
+
+.profiles {
+  margin: 0 0 20px;
+  padding: 12px 14px;
+  border: 1px solid #4a4f5b;
+  border-radius: 8px;
+}
+.profile-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; }
+.profile-row .actions { margin: 0; }
+.profile-select, .profile-form label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; color: #c3c2b7; }
+.profile-select select, .profile-form input {
+  font: inherit;
+  color: #f0efec;
+  background: #353a45;
+  border: 1px solid #5a606d;
+  border-radius: 6px;
+  padding: 6px 8px;
+  min-width: min(260px, 100%);
+  max-width: 100%;
+}
+.profile-select select:disabled { opacity: 0.6; }
+.profile-form { margin-top: 12px; }
+.profile-form input[aria-invalid="true"] { border-color: #ff8a7a; }
+.profile-form .message:empty { display: none; }
+.profiles .note { margin: 8px 0 0; }
