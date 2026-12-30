@@ -7,6 +7,8 @@ A React app that tracks **468 3D face landmarks** from your webcam in real time 
 
 It also includes a **facial rehabilitation module** (for example after Bell's palsy). Three guided exercises measure how symmetrically the left and right sides of the face move. A local history shows progress over several weeks.
 
+A **3D avatar** reproduces your facial expressions and head movements in real time.
+
 ![facemesh](https://user-images.githubusercontent.com/37555228/214351553-ce151b26-02d5-4f5f-bf5c-fc01aec93f3b.png)
 
 ## Contents
@@ -22,6 +24,7 @@ It also includes a **facial rehabilitation module** (for example after Bell's pa
   - [Asymmetry colour map](#asymmetry-colour-map)
   - [Associated movements (synkinesis)](#associated-movements-synkinesis)
   - [History, comparison and PDF export](#history-comparison-and-pdf-export)
+- [3D avatar](#3d-avatar)
 - [Troubleshooting](#troubleshooting)
 - [Releases](#releases)
 - [Built with](#built-with)
@@ -44,6 +47,12 @@ It also includes a **facial rehabilitation module** (for example after Bell's pa
 - A **comparison** between two sessions
 - **PDF export** of the history, of one session or of a comparison
 - Privacy: the video never leaves the browser, and the history is stored on the device only
+
+**3D avatar tab**
+
+- A 3D face built from the 468 landmarks, with skin, lips, mouth and eyes, that reproduces your expressions in real time (blinks, smiles, mouth opening…)
+- Behaves like a mirror. It can follow your head movements, or keep facing forward and show only your expressions.
+- Drag to turn around the avatar, scroll to zoom
 
 ## Getting started
 
@@ -97,7 +106,7 @@ The main code:
 
 | File | Purpose |
 | --- | --- |
-| [`src/App.js`](src/App.js) | The two tabs and the Face Mesh view with its display options |
+| [`src/App.js`](src/App.js) | The three tabs and the Face Mesh view with its display options |
 | [`src/useFaceTracking.js`](src/useFaceTracking.js) | React hook that loads the model, sets its options and runs tracking on the webcam |
 | [`src/tracking.js`](src/tracking.js) | `track()` runs the frame loop; `paint()` draws mesh lines and `paintPoints()` draws landmark points |
 | [`src/rehab/Rehab.js`](src/rehab/Rehab.js) | The rehabilitation screen: guided session, live feedback, history |
@@ -109,6 +118,9 @@ The main code:
 | [`src/rehab/chart.js`](src/rehab/chart.js), [`src/rehab/ProgressChart.js`](src/rehab/ProgressChart.js) | Progress chart, shared by the screen and the PDF |
 | [`src/rehab/pdf.js`](src/rehab/pdf.js) | PDF exports, generated in the browser with jsPDF |
 | [`src/rehab/format.js`](src/rehab/format.js) | Texts shown to the user: disclaimer, dates, values |
+| [`src/avatar/AvatarView.js`](src/avatar/AvatarView.js) | The 3D avatar tab: three.js scene, lights, camera controls |
+| [`src/avatar/pose.js`](src/avatar/pose.js) | Converts landmarks into avatar vertex positions (centring, scale, mirror, head rotation) |
+| [`src/avatar/faceModel.js`](src/avatar/faceModel.js) | Triangles of the face mesh, grouped into skin, lips, mouth and eyes |
 
 ## Configuration
 
@@ -304,6 +316,27 @@ If both sides have the same associated movement, the gap stays small and nothing
 
 *Fictional example:* from 50 % to 81 % over 35 days gives *The symmetry index rose from 50 % to 81 % (+31 points) over 35 days.* When one of the two sessions has insufficient movement, the indexes are not compared. *Download comparison PDF* exports the comparison.
 
+## 3D avatar
+
+The *3D avatar* tab turns the landmarks into a 3D face that moves with you. It is rendered with [three.js](https://threejs.org/), which is only downloaded when you open the tab.
+
+**The face.** The 468 landmarks are the vertices of the avatar. They are connected by the 898 triangles of MediaPipe's [canonical face model](https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj) (Apache License 2.0). Each triangle belongs to one region (skin, lips, inside of the mouth or eyes), depending on whether its centre lies inside the eye, inner-lip or outer-lip contour. Each region gets its own colour, so blinks, smiles and an opening mouth are easy to see.
+
+**Each frame.** With $P_i = (X_i, Y_i, Z_i)$ the landmarks in an isotropic 3D space (X right, Y up, Z towards the camera), $c$ their centroid and $d = \lVert P_{263} - P_{33} \rVert$ the distance between the outer eye corners:
+
+```math
+\hat{e}_x = \frac{P_{263} - P_{33}}{d} ,\qquad
+\hat{e}_z = \frac{\hat{e}_x \times (P_{10} - P_{152})}{\lVert \hat{e}_x \times (P_{10} - P_{152}) \rVert} ,\qquad
+\hat{e}_y = \hat{e}_z \times \hat{e}_x
+```
+
+- *Follow head movements* (default): $Q_i = (P_i - c) / d$. The avatar turns and tilts with your head.
+- Expressions only: $Q_i = \big((P_i - c) \cdot \hat{e}_x,\ (P_i - c) \cdot \hat{e}_y,\ (P_i - c) \cdot \hat{e}_z\big) / d$. This removes the head rotation, so the avatar keeps facing forward and only shows your expressions.
+
+Dividing by $d$ keeps the avatar the same size whatever your distance to the camera. The X axis is flipped so the avatar behaves like a mirror, like the webcam preview. Positions are smoothed over frames to reduce jitter, and the lighting normals are recomputed on every frame.
+
+If your browser has WebGL turned off, the tab shows a message instead of the avatar.
+
 ## Troubleshooting
 
 - **"Check camera permissions and reload."** The browser couldn't open the camera. Allow camera access for the site, and make sure no other app is using the camera.
@@ -330,3 +363,5 @@ A [GitHub Actions workflow](.github/workflows/release.yml) builds the app and pu
 - [MediaPipe Face Mesh](https://www.npmjs.com/package/@mediapipe/face_mesh)
 - [react-webcam](https://www.npmjs.com/package/react-webcam)
 - [jsPDF](https://www.npmjs.com/package/jspdf) (PDF export, in the browser)
+- [three.js](https://threejs.org/) (3D avatar)
+- MediaPipe's canonical face model triangulation (Apache License 2.0), for the avatar mesh

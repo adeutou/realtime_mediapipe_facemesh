@@ -9,7 +9,7 @@
   background: #282c34;
   color: white;
 }
-.tabs { display: flex; gap: 8px; }
+.tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 0 16px; }
 .tabs button[aria-pressed="true"] { background: #2a78d6; border-color: #2a78d6; }
 .preview {
   position: relative;
