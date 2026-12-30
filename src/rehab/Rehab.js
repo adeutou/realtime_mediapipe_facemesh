@@ -9,7 +9,12 @@ import {
 } from './metrics';
 import { mirrorPairs, displacements, asymmetryMap, paintAsymmetry, DEFICIT_LEVELS } from './asymmetry';
 import { loadHistory, addSession, removeSession, clearHistory, newId } from './history';
-import { DISCLAIMER, formatDate, formatIndex, formatAmplitude, weakerText } from './format';
+import { WATCHED, watchedMovement, assessSynkinesis } from './synkinesis';
+import {
+  DISCLAIMER, SYNKINESIS_NOTE, formatDate, formatIndex, formatAmplitude, weakerText,
+  synkinesisShort, synkinesisDetail,
+} from './format';
+import Compare from './Compare';
 import ProgressChart from './ProgressChart';
 import './Rehab.css';
 
@@ -28,6 +33,7 @@ const PHASE_TEXT = {
 const MIN_FRAMES = 5;
 const ALL_POINTS = { color: 'rgba(127, 227, 255, 0.7)', radius: 1.4 };
 const MEASURED_POINTS = { color: '#ffffff', radius: 3 };
+const SYNKINESIS_POINTS = { color: '#c49bff', radius: 4.5 };
 const NOT_STORED = 'The history could not be saved on this device (storage unavailable).';
 
 const PdfIcon = () => (
@@ -83,6 +89,18 @@ function AsymmetryLegend() {
           <li key={level.min}><span className="swatch" style={{ background: level.color }} />{level.label}</li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+function SynkinesisAlert({ session }) {
+  const detail = synkinesisDetail(session);
+  if (!detail) return <p className="note">No associated movement detected.</p>;
+  return (
+    <div className="synkinesis-alert" role="status">
+      <strong>Possible associated movement</strong>
+      <span>{detail}</span>
+      <small>This is not a diagnosis. Mention it to your physiotherapist.</small>
     </div>
   );
 }
@@ -143,6 +161,18 @@ export default function Rehab() {
     const m = measure(s.exercise, s.rest, frame);
     s.samples.push(m);
 
+    // Involuntary movement of the watched region (eyes or mouth corners).
+    const region = WATCHED[s.exercise.id];
+    const w = watchedMovement(region, s.rest, frame);
+    s.watch.push(w);
+    s.watchSmooth = s.watchSmooth
+      ? { left: s.watchSmooth.left * 0.7 + w.left * 0.3, right: s.watchSmooth.right * 0.7 + w.right * 0.3 }
+      : w;
+    const synkinesis = assessSynkinesis(region, s.watchSmooth);
+    if (synkinesis.side) {
+      paintPoints(ctx, faces, { ...SYNKINESIS_POINTS, indices: region.outline[synkinesis.side] });
+    }
+
     // Per-landmark displacement, smoothed over time so the colours don't flicker.
     const moved = displacements(s.rest, snapshot(frame));
     s.moved = s.moved ? s.moved.map((value, i) => value * 0.7 + moved[i] * 0.3) : moved;
@@ -154,7 +184,7 @@ export default function Rehab() {
     s.smooth = s.smooth
       ? { left: s.smooth.left * 0.7 + m.left * 0.3, right: s.smooth.right * 0.7 + m.right * 0.3 }
       : m;
-    setLive({ ...s.smooth, ...symmetry(s.exercise, s.smooth), warning: false });
+    setLive({ ...s.smooth, ...symmetry(s.exercise, s.smooth), synkinesis, warning: false });
   }, []);
 
   const [error, setError] = useFaceTracking(webcam, overlay, { ...options, onFaces });
@@ -167,7 +197,7 @@ export default function Rehab() {
   }, []);
 
   const start = () => {
-    session.current = { exercise, phase: 'prepare', start: performance.now(), restFrames: [], samples: [] };
+    session.current = { exercise, phase: 'prepare', start: performance.now(), restFrames: [], samples: [], watch: [] };
     setResult(null);
     setLive(null);
     setMessage('');
@@ -202,10 +232,14 @@ export default function Rehab() {
         // Use a high percentile rather than the maximum to ignore isolated tracking spikes.
         const left = percentile(s.samples.map(m => m.left), 0.9);
         const right = percentile(s.samples.map(m => m.right), 0.9);
+        const synkinesis = assessSynkinesis(WATCHED[s.exercise.id], {
+          left: percentile(s.watch.map(w => w.left), 0.9),
+          right: percentile(s.watch.map(w => w.right), 0.9),
+        });
         session.current = null;
         setResult({
           id: newId(), date: new Date().toISOString(), exercise: s.exercise.id,
-          left, right, ...symmetry(s.exercise, { left, right }),
+          left, right, ...symmetry(s.exercise, { left, right }), synkinesis,
         });
         setLive(null);
         setPhase('result');
@@ -239,6 +273,16 @@ export default function Rehab() {
     try {
       const { exportPdf } = await import('./pdf');
       await exportPdf(sessions, filename);
+    } catch (cause) {
+      console.error(cause);
+      setMessage('The PDF export failed.');
+    }
+  };
+
+  const exportComparison = async c => {
+    try {
+      const { exportComparisonPdf } = await import('./pdf');
+      await exportComparisonPdf(c, `comparison-${c.a.exercise}-${c.a.date.slice(0, 10)}-${c.b.date.slice(0, 10)}.pdf`);
     } catch (cause) {
       console.error(cause);
       setMessage('The PDF export failed.');
@@ -311,10 +355,20 @@ export default function Rehab() {
                 ? <p className="message">Keep your head still and facing the camera.</p>
                 : <p>Live index: <strong>{live.status === 'ok' ? `${live.index} %` : 'insufficient movement'}</strong></p>}
               <SideBars left={live.left || 0} right={live.right || 0} exercise={exercise} />
+              {live.synkinesis && live.synkinesis.side && (
+                <p className="synkinesis-live">
+                  <span className="swatch synkinesis" /> Possible associated movement: {synkinesisShort({ synkinesis: live.synkinesis }).toLowerCase()}
+                </p>
+              )}
             </div>
           )}
           {phase === 'move' && showColors && <AsymmetryLegend />}
-          {phase === 'result' && result && <SideBars left={result.left} right={result.right} exercise={exercise} />}
+          {phase === 'result' && result && (
+            <>
+              <SideBars left={result.left} right={result.right} exercise={exercise} />
+              <SynkinesisAlert session={result} />
+            </>
+          )}
 
           <div className="actions">
             {running && <button type="button" onClick={() => stop()}>Cancel</button>}
@@ -329,6 +383,7 @@ export default function Rehab() {
           <p className="note">
             Amplitude: how far each side moves from its own rest position, as a % of the distance between the outer eye corners.
           </p>
+          <p className="note">{SYNKINESIS_NOTE}</p>
         </div>
       </div>
 
@@ -363,7 +418,7 @@ export default function Rehab() {
               <div className="table-wrap">
                 <table>
                   <thead>
-                    <tr><th>Date</th><th>Index</th><th>Left ampl.</th><th>Right ampl.</th><th>Note</th><th><span className="sr-only">Actions</span></th></tr>
+                    <tr><th>Date</th><th>Index</th><th>Left ampl.</th><th>Right ampl.</th><th>Note</th><th>Associated movement</th><th><span className="sr-only">Actions</span></th></tr>
                   </thead>
                   <tbody>
                     {[...sessions].reverse().map(s => (
@@ -373,6 +428,7 @@ export default function Rehab() {
                         <td>{formatAmplitude(s.left)}</td>
                         <td>{formatAmplitude(s.right)}</td>
                         <td>{weakerText(s)}</td>
+                        <td>{synkinesisShort(s)}</td>
                         <td className="row-actions">
                           <IconButton label="Download PDF"
                             onClick={() => exportSessions([s], `session-${e.id}-${s.date.slice(0, 10)}.pdf`)}>
@@ -391,6 +447,13 @@ export default function Rehab() {
           );
         })}
       </section>
+
+      {history.length > 0 && (
+        <section className="history" aria-labelledby="compare-title">
+          <h2 id="compare-title">Compare two sessions</h2>
+          <Compare history={history} onExport={exportComparison} />
+        </section>
+      )}
     </section>
   );
 }
