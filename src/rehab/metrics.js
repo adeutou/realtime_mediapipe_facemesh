@@ -17,8 +17,8 @@ const NOSE_TIP = 1;
 export const EXERCISES = [
   {
     id: 'smile',
-    label: 'Sourire',
-    instruction: 'Souriez largement, lèvres fermées, et tenez la position.',
+    label: 'Smile',
+    instruction: 'Smile widely with your lips closed, and hold.',
     kind: 'displacement',
     // Outer and inner mouth corners.
     right: [61, 78],
@@ -27,8 +27,8 @@ export const EXERCISES = [
   },
   {
     id: 'frown',
-    label: 'Froncer les sourcils',
-    instruction: 'Froncez les sourcils en les rapprochant, et tenez la position.',
+    label: 'Frown',
+    instruction: 'Frown, drawing your eyebrows together, and hold.',
     kind: 'displacement',
     // Upper eyebrow outline, outer to inner.
     right: [70, 63, 105, 66, 107],
@@ -37,8 +37,8 @@ export const EXERCISES = [
   },
   {
     id: 'cheeks',
-    label: 'Gonfler les joues',
-    instruction: 'Gonflez les joues, bouche fermée, et tenez la position.',
+    label: 'Puff cheeks',
+    instruction: 'Puff out your cheeks with your mouth closed, and hold.',
     kind: 'widening',
     // Face contour at cheek level. Only the visible widening of the contour is
     // measured: a webcam cannot see how much the cheek itself is inflated.

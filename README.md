@@ -5,6 +5,8 @@
 
 A React app that tracks **468 3D face landmarks** from your webcam in real time and draws the face mesh on top of the video. It can track up to **3 faces** at once and runs entirely in the browser.
 
+It also includes a **facial rehabilitation module** (for example after Bell's palsy): three guided exercises measure how symmetrically the left and right sides of the face move, and a local history shows progress over several weeks.
+
 ![facemesh](https://user-images.githubusercontent.com/37555228/214351553-ce151b26-02d5-4f5f-bf5c-fc01aec93f3b.png)
 
 ## Features
@@ -14,6 +16,7 @@ A React app that tracks **468 3D face landmarks** from your webcam in real time 
 - Tracks several faces at the same time (up to 3)
 - Runs in your browser: no frames are uploaded to a server
 - Light on the CPU: it handles each new video frame only once, waits for the model before taking the next frame, and pauses while the tab is hidden
+- Facial rehabilitation module: smile, frown and cheek-puff exercises with a live left/right symmetry index, a progress chart, and a history you can delete or export as PDF (see [below](#facial-rehabilitation-module))
 
 ## How it works
 
@@ -25,8 +28,13 @@ The main code:
 
 | File | Purpose |
 | --- | --- |
-| [`src/App.js`](src/App.js) | Sets up the webcam, the model and its options, and handles errors |
+| [`src/App.js`](src/App.js) | The two tabs (Face Mesh and Facial rehab) and the face mesh view |
+| [`src/useFaceTracking.js`](src/useFaceTracking.js) | React hook that loads the model, sets its options and runs tracking on the webcam |
 | [`src/tracking.js`](src/tracking.js) | `track()` runs the frame loop; `paint()` draws the landmarks on the canvas |
+| [`src/rehab/metrics.js`](src/rehab/metrics.js) | Exercise definitions, amplitude measures and the symmetry index |
+| [`src/rehab/Rehab.js`](src/rehab/Rehab.js) | The rehabilitation screen: guided session, live feedback and history |
+| [`src/rehab/history.js`](src/rehab/history.js) | Session history stored in the browser (`localStorage`) |
+| [`src/rehab/pdf.js`](src/rehab/pdf.js) | PDF export, generated in the browser with jsPDF |
 
 ## Getting started
 
@@ -63,7 +71,7 @@ npx serve -s build
 
 ## Configuration
 
-You can change these model options in [`src/App.js`](src/App.js):
+You can change these model options in [`src/useFaceTracking.js`](src/useFaceTracking.js). `maxNumFaces` is set per view: 3 in [`src/App.js`](src/App.js) and 1 in the rehabilitation module.
 
 | Option | Default | Description |
 | --- | --- | --- |
@@ -72,12 +80,126 @@ You can change these model options in [`src/App.js`](src/App.js):
 | `minDetectionConfidence` | `0.5` | Minimum confidence for a face to be detected |
 | `minTrackingConfidence` | `0.5` | Minimum confidence for landmarks to keep being tracked |
 
-You can change the mesh colors and line widths in the `layers` array in the same file.
+You can change the mesh colors and line widths in the `layers` array in [`src/App.js`](src/App.js).
+
+## Facial rehabilitation module
+
+> **Wellness tool, not a medical device.** The module helps you follow your rehabilitation exercises between appointments. It does not make any diagnosis and does not replace the advice of a doctor or physiotherapist. The symmetry index is **experimental** and has not been clinically validated.
+
+**Privacy:** all calculations run in the browser. The video is never sent to a server, and the history is stored on the device only (`localStorage`).
+
+### How a session works
+
+1. Choose an exercise: **Smile**, **Frown** or **Puff cheeks**.
+2. **Rest (3 s):** keep a relaxed face. The app averages the position of each landmark to get your rest position.
+3. **Movement (5 s):** do the exercise and hold it. The live index and the left/right amplitude bars update on every frame.
+4. **Result:** save it to the history or try again.
+
+Frames where the head has turned or tilted since the rest measurement are ignored, so a head movement is not counted as facial movement. The video is mirrored, so your left side appears on the left of the screen.
+
+In the history, each exercise has a progress chart and a table of sessions. Use the PDF icon to download a session as PDF and the trash icon to delete it, or export/delete the whole history at once.
+
+### The symmetry index
+
+Each side is compared **with its own rest position**, never with the other side's shape. This matters because a face is rarely perfectly symmetric, even at rest.
+
+**1. Face-aligned coordinates.** Landmarks are converted to a frame attached to the face, so that head roll and distance to the camera do not change the result. With $p_i$ the image position of landmark $i$:
+
+```math
+d = \lVert p_{263} - p_{33} \rVert ,\qquad
+\hat{e}_x = \frac{p_{263} - p_{33}}{d} ,\qquad
+\hat{e}_y = \hat{e}_x \text{ rotated by } 90^\circ
+```
+
+```math
+u_i = \frac{(p_i - p_{168}) \cdot \hat{e}_x}{d} ,\qquad
+v_i = \frac{(p_i - p_{168}) \cdot \hat{e}_y}{d}
+```
+
+$d$ is the distance between the outer eye corners (landmarks 33 and 263) and $p_{168}$ is the nose bridge. All distances are therefore expressed as a fraction of $d$.
+
+**2. Amplitude of each side, on each frame $t$.** For the $n$ landmarks of one side, compared with their rest position $(u_i^{rest}, v_i^{rest})$:
+
+- Smile and frown (displacement):
+
+```math
+a_{side}(t) = \frac{1}{n} \sum_{i \in side} \sqrt{\big(u_i(t) - u_i^{rest}\big)^2 + \big(v_i(t) - v_i^{rest}\big)^2}
+```
+
+- Puff cheeks (widening of the face contour only, since a webcam cannot see how much the cheek is inflated):
+
+```math
+a_{side}(t) = \max\Big(0,\ \frac{1}{n} \sum_{i \in side} \big(|u_i(t)| - |u_i^{rest}|\big)\Big)
+```
+
+**3. Amplitude of the session.** To ignore isolated tracking spikes, each side keeps the 90th percentile of its amplitudes over the movement phase:
+
+```math
+A_L = P_{90}\big(a_L(t)\big) ,\qquad A_R = P_{90}\big(a_R(t)\big)
+```
+
+**4. Symmetry index.** The weaker side's amplitude as a percentage of the stronger side's, unless neither side moved past the exercise threshold $T$:
+
+```math
+SI =
+\begin{cases}
+\text{insufficient movement} & \text{if } \max(A_L, A_R) < T \\[4pt]
+\operatorname{round}\left(100 \times \dfrac{\min(A_L, A_R)}{\max(A_L, A_R)}\right) \% & \text{otherwise}
+\end{cases}
+```
+
+The threshold prevents a false 100 % when both sides stay still (two tiny, equal amplitudes would otherwise look perfectly symmetric).
+
+| Exercise | Landmarks (right side / left side) | Measure | Threshold $T$ |
+| --- | --- | --- | --- |
+| Smile | mouth corners 61, 78 / 291, 308 | displacement | 0.040 (4 % of $d$) |
+| Frown | eyebrows 70, 63, 105, 66, 107 / 300, 293, 334, 296, 336 | displacement | 0.025 (2.5 % of $d$) |
+| Puff cheeks | cheek contour 93, 132, 58, 172 / 323, 361, 288, 397 | widening | 0.015 (1.5 % of $d$) |
+
+The app shows the amplitudes as a percentage of $d$ (for example `11.0` means 11 % of the eye-corner distance).
+
+### Worked example (fictional data)
+
+> The numbers below are made up to illustrate the calculation. They do not come from a real person.
+
+**Smile.** The outer eye corners are $d = 120$ px apart. Compared with rest, the left mouth corners (291, 308) moved by 14.4 px and 12.0 px, and the right ones (61, 78) by 7.2 px and 6.0 px:
+
+```math
+A_L = \frac{(14.4 + 12.0)/2}{120} = 0.110 ,\qquad
+A_R = \frac{(7.2 + 6.0)/2}{120} = 0.055
+```
+
+$\max(A_L, A_R) = 0.110 \ge T = 0.040$, so the index is computed:
+
+```math
+SI = \operatorname{round}\left(100 \times \frac{0.055}{0.110}\right) = 50\ \% \quad\text{(right side moves less)}
+```
+
+**Frown, insufficient movement.** $A_L = 0.012$ and $A_R = 0.010$. Both are below $T = 0.025$, so the app shows *Insufficient movement*. A plain ratio would have given a misleading 83 %.
+
+**Puff cheeks.** The left contour points are on average at $|u| = 0.700$ at rest and $0.735$ when puffed; the right ones go from $0.690$ to $0.704$:
+
+```math
+A_L = 0.735 - 0.700 = 0.035 ,\qquad A_R = 0.704 - 0.690 = 0.014 ,\qquad
+SI = \operatorname{round}\left(100 \times \frac{0.014}{0.035}\right) = 40\ \%
+```
+
+**Progress over several weeks (smile, fictional):**
+
+| Session | Left amplitude $A_L$ | Right amplitude $A_R$ | Symmetry index |
+| --- | --- | --- | --- |
+| Week 1 | 0.110 | 0.055 | 50 % |
+| Week 3 | 0.112 | 0.072 | 64 % |
+| Week 6 | 0.108 | 0.088 | 81 % |
+
+The index rises as the weaker (right) side recovers, while the healthy side stays about the same.
 
 ## Troubleshooting
 
 - **"Check camera permissions and reload."** The browser couldn't open the camera. Allow camera access for the site, and make sure no other app is using the camera.
 - **"Face tracking failed."** The model couldn't load or run. This usually means the CDN couldn't be reached. Check your connection and reload the page.
+- **"No face detected during the rest measurement."** Face the camera in good, even light, then start again.
+- **"Keep your head still and facing the camera."** Your head turned or tilted during the movement; those frames are ignored.
 
 ## Releases
 
@@ -94,3 +216,4 @@ A [GitHub Actions workflow](.github/workflows/release.yml) builds the app and pu
 - [React 18](https://react.dev/) (Create React App)
 - [MediaPipe Face Mesh](https://www.npmjs.com/package/@mediapipe/face_mesh)
 - [react-webcam](https://www.npmjs.com/package/react-webcam)
+- [jsPDF](https://www.npmjs.com/package/jspdf) (PDF export, in the browser)

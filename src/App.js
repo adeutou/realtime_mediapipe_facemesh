@@ -36,7 +36,7 @@ export default function App() {
           Face Mesh
         </button>
         <button type="button" aria-pressed={view === 'rehab'} onClick={() => setView('rehab')}>
-          Rééducation faciale
+          Facial rehab
         </button>
       </nav>
       {view === 'mesh' ? <MeshView /> : <Rehab />}

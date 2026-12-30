@@ -1,7 +1,7 @@
 // PDF export, generated entirely in the browser.
 import { EXERCISES } from './metrics';
 import { drawProgressChart, LIGHT } from './chart';
-import { DISCLAIMER, formatDate, formatIndex, formatAmplitude, weakerText } from './format';
+import { DISCLAIMER, AMPLITUDE_NOTE, formatDate, formatIndex, formatAmplitude, weakerText } from './format';
 
 const MARGIN = 18;
 const PAGE_BOTTOM = 280;
@@ -28,11 +28,11 @@ export async function exportPdf(sessions, filename) {
   };
 
   doc.setFontSize(16);
-  doc.text('Suivi de rééducation faciale', MARGIN, y + 4);
+  doc.text('Facial rehabilitation progress', MARGIN, y + 4);
   y += 11;
   doc.setFontSize(9);
   doc.setTextColor(90);
-  doc.text(`Document généré le ${formatDate(new Date().toISOString())}`, MARGIN, y);
+  doc.text(`Generated on ${formatDate(new Date().toISOString())}`, MARGIN, y);
   y += 6;
   const disclaimer = doc.splitTextToSize(DISCLAIMER, width);
   doc.text(disclaimer, MARGIN, y);
@@ -62,7 +62,7 @@ export async function exportPdf(sessions, filename) {
     room(12);
     doc.setFontSize(9);
     doc.setFont(undefined, 'bold');
-    const header = ['Date', 'Indice de symétrie', 'Ampl. gauche', 'Ampl. droite', 'Remarque'];
+    const header = ['Date', 'Symmetry index', 'Left ampl.', 'Right ampl.', 'Note'];
     for (let i = 0; i < header.length; i++) doc.text(header[i], COLUMNS[i], y);
     doc.setFont(undefined, 'normal');
     y += 5;
@@ -78,9 +78,7 @@ export async function exportPdf(sessions, filename) {
   room(10);
   doc.setFontSize(8);
   doc.setTextColor(90);
-  doc.text(doc.splitTextToSize(
-    "Amplitude : déplacement de chaque côté par rapport à sa position au repos, en % de la distance entre les coins externes des yeux. Pour les joues, seul l'élargissement visible du contour du visage est mesuré.",
-    width), MARGIN, y);
+  doc.text(doc.splitTextToSize(AMPLITUDE_NOTE, width), MARGIN, y);
 
   doc.save(filename);
 }
