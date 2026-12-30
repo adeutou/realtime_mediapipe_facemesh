@@ -1,10 +1,13 @@
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import * as mesh from '@mediapipe/face_mesh';
 import Webcam from 'react-webcam';
 import useFaceTracking from './useFaceTracking';
 import { paintPoints } from './tracking';
 import Rehab from './rehab/Rehab';
 import './App.css';
+
+// three.js is only downloaded when the avatar tab is opened.
+const AvatarView = lazy(() => import('./avatar/AvatarView'));
 
 const constraints = { width: 640, height: 480, facingMode: 'user' };
 const layers = [
@@ -58,8 +61,17 @@ export default function App() {
         <button type="button" aria-pressed={view === 'rehab'} onClick={() => setView('rehab')}>
           Facial rehab
         </button>
+        <button type="button" aria-pressed={view === 'avatar'} onClick={() => setView('avatar')}>
+          3D avatar
+        </button>
       </nav>
-      {view === 'mesh' ? <MeshView /> : <Rehab />}
+      {view === 'mesh' && <MeshView />}
+      {view === 'rehab' && <Rehab />}
+      {view === 'avatar' && (
+        <Suspense fallback={<p>Loading the 3D avatar…</p>}>
+          <AvatarView />
+        </Suspense>
+      )}
     </main>
   );
 }

@@ -1,0 +1,55 @@
+.avatar {
+  width: min(1100px, 100%);
+  padding: 0 16px 48px;
+  box-sizing: border-box;
+  text-align: left;
+}
+.avatar h1 { font-size: 1.6rem; margin: 8px 0; }
+.avatar-intro { color: #c3c2b7; margin: 0 0 16px; }
+
+.avatar-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  gap: 24px;
+  align-items: start;
+}
+@media (max-width: 800px) {
+  .avatar-layout { grid-template-columns: 1fr; }
+}
+
+.avatar-stage {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 40%, #3a404d 0%, #1f2229 75%);
+  cursor: grab;
+}
+.avatar-stage:active { cursor: grabbing; }
+.avatar-stage canvas { display: block; width: 100% !important; height: 100% !important; }
+.avatar-message {
+  position: absolute;
+  inset: auto 0 16px;
+  margin: 0;
+  text-align: center;
+  color: #c3c2b7;
+  pointer-events: none;
+}
+
+.avatar .preview.avatar-preview { width: 100%; }
+.avatar .preview.mirrored canvas { transform: scaleX(-1); }
+
+.avatar .toggle { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; cursor: pointer; }
+.avatar .note { color: #a9adb6; font-size: 0.85rem; line-height: 1.4; }
+.avatar .actions { margin: 12px 0; }
+.avatar button {
+  font: inherit;
+  padding: 8px 14px;
+  border-radius: 6px;
+  border: 1px solid #5a606d;
+  background: #353a45;
+  color: inherit;
+  cursor: pointer;
+}
+.avatar button:hover { background: #414755; }
+.avatar button:focus-visible { outline: 2px solid #3987e5; outline-offset: 2px; }
