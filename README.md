@@ -16,7 +16,7 @@ It also includes a **facial rehabilitation module** (for example after Bell's pa
 - Tracks several faces at the same time (up to 3)
 - Runs in your browser: no frames are uploaded to a server
 - Light on the CPU: it handles each new video frame only once, waits for the model before taking the next frame, and pauses while the tab is hidden
-- Facial rehabilitation module: smile, frown and cheek-puff exercises with a live left/right symmetry index, a progress chart, and a history you can delete or export as PDF (see [below](#facial-rehabilitation-module))
+- Facial rehabilitation module: smile, frown and cheek-puff exercises with a live left/right symmetry index, a colour map of the zones that move less, a progress chart, and a history you can delete or export as PDF (see [below](#facial-rehabilitation-module))
 
 ## How it works
 
@@ -32,6 +32,7 @@ The main code:
 | [`src/useFaceTracking.js`](src/useFaceTracking.js) | React hook that loads the model, sets its options and runs tracking on the webcam |
 | [`src/tracking.js`](src/tracking.js) | `track()` runs the frame loop; `paint()` draws the landmarks on the canvas |
 | [`src/rehab/metrics.js`](src/rehab/metrics.js) | Exercise definitions, amplitude measures and the symmetry index |
+| [`src/rehab/asymmetry.js`](src/rehab/asymmetry.js) | Mirror landmark pairs and the asymmetry colour map |
 | [`src/rehab/Rehab.js`](src/rehab/Rehab.js) | The rehabilitation screen: guided session, live feedback and history |
 | [`src/rehab/history.js`](src/rehab/history.js) | Session history stored in the browser (`localStorage`) |
 | [`src/rehab/pdf.js`](src/rehab/pdf.js) | PDF export, generated in the browser with jsPDF |
@@ -96,6 +97,25 @@ You can change the mesh colors and line widths in the `layers` array in [`src/Ap
 4. **Result:** save it to the history or try again.
 
 Frames where the head has turned or tilted since the rest measurement are ignored, so a head movement is not counted as facial movement. The video is mirrored, so your left side appears on the left of the screen.
+
+### Asymmetry colour map
+
+During the movement, coloured dots show **where** the face moves asymmetrically (you can turn it off with *Show asymmetry colours*):
+
+- From the rest position, each landmark on one half of the face is paired with its mirror landmark on the other half (the landmark closest to its mirror image $(-u, v)$). On MediaPipe's reference face mesh, all 218 landmarks of each half find a unique mirror partner.
+- On every frame, the displacement from rest $m_i$ of both landmarks of a pair is compared, smoothed over time to avoid flicker. The landmark that moves less is coloured by its **deficit**:
+
+```math
+\text{deficit} = 1 - \frac{\min(m_r, m_l)}{\max(m_r, m_l)}
+```
+
+| Colour | Deficit |
+| --- | --- |
+| Yellow | moves 15–40 % less than its mirror point |
+| Orange | moves 40–70 % less |
+| Red | moves more than 70 % less |
+
+Pairs where neither point moves more than half the exercise threshold $T$ are not coloured, so tracking noise on a still face doesn't light up. Zones that lag behind therefore appear on the weaker side only.
 
 In the history, each exercise has a progress chart and a table of sessions. Use the PDF icon to download a session as PDF and the trash icon to delete it, or export/delete the whole history at once.
 

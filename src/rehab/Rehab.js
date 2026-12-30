@@ -6,6 +6,7 @@ import {
   EXERCISES, exerciseById, faceFrame, snapshot, averageSnapshots,
   poseChanged, measure, symmetry, percentile,
 } from './metrics';
+import { mirrorPairs, displacements, asymmetryMap, paintAsymmetry, DEFICIT_LEVELS } from './asymmetry';
 import { loadHistory, addSession, removeSession, clearHistory, newId } from './history';
 import { DISCLAIMER, formatDate, formatIndex, formatAmplitude, weakerText } from './format';
 import ProgressChart from './ProgressChart';
@@ -70,6 +71,19 @@ function SideBars({ left, right, exercise }) {
   );
 }
 
+function AsymmetryLegend() {
+  return (
+    <div className="legend" aria-label="Asymmetry colours">
+      <p className="note">Coloured dots mark the points that move less than their mirror point on the other side.</p>
+      <ul>
+        {[...DEFICIT_LEVELS].reverse().map(level => (
+          <li key={level.min}><span className="swatch" style={{ background: level.color }} />{level.label}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function ResultText({ result }) {
   if (result.status === 'insufficient') {
     return (
@@ -97,6 +111,9 @@ export default function Rehab() {
   const [result, setResult] = useState(null);
   const [message, setMessage] = useState('');
   const [history, setHistory] = useState(loadHistory);
+  const [showColors, setShowColors] = useState(true);
+  const colors = useRef(showColors);
+  colors.current = showColors;
   const exercise = exerciseById(exerciseId);
 
   const onFaces = useCallback((faces, video) => {
@@ -112,6 +129,15 @@ export default function Rehab() {
     }
     const m = measure(s.exercise, s.rest, frame);
     s.samples.push(m);
+
+    // Per-landmark displacement, smoothed over time so the colours don't flicker.
+    const moved = displacements(s.rest, snapshot(frame));
+    s.moved = s.moved ? s.moved.map((value, i) => value * 0.7 + moved[i] * 0.3) : moved;
+    if (colors.current && overlay.current) {
+      paintAsymmetry(overlay.current.getContext('2d'), faces[0],
+        asymmetryMap(s.pairs, s.moved, s.exercise.threshold / 2));
+    }
+
     s.smooth = s.smooth
       ? { left: s.smooth.left * 0.7 + m.left * 0.3, right: s.smooth.right * 0.7 + m.right * 0.3 }
       : m;
@@ -152,7 +178,8 @@ export default function Rehab() {
           stop('No face detected during the rest measurement. Face the camera in good light, then try again.');
           return;
         }
-        Object.assign(s, { phase: 'move', start: performance.now(), rest: averageSnapshots(s.restFrames) });
+        const rest = averageSnapshots(s.restFrames);
+        Object.assign(s, { phase: 'move', start: performance.now(), rest, pairs: mirrorPairs(rest) });
         setPhase('move');
       } else {
         if (s.samples.length < MIN_FRAMES) {
@@ -236,6 +263,11 @@ export default function Rehab() {
             ))}
           </fieldset>
 
+          <label className="toggle">
+            <input type="checkbox" checked={showColors} onChange={event => setShowColors(event.target.checked)} />
+            Show asymmetry colours
+          </label>
+
           {exercise.kind === 'widening' && (
             <p className="note">
               For the cheeks, only the visible widening of the face contour is measured, so the result is indicative only.
@@ -258,6 +290,7 @@ export default function Rehab() {
               <SideBars left={live.left || 0} right={live.right || 0} exercise={exercise} />
             </div>
           )}
+          {phase === 'move' && showColors && <AsymmetryLegend />}
           {phase === 'result' && result && <SideBars left={result.left} right={result.right} exercise={exercise} />}
 
           <div className="actions">
