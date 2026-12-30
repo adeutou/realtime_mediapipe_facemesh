@@ -87,6 +87,7 @@ The tests cover:
 
 - the frame loop and the drawing functions;
 - all the rehabilitation calculations: symmetry index, mirror pairs, synkinesis, comparison and history storage;
+- head rotations on MediaPipe's reference face: a rotation alone must not be measured as facial movement, and frames beyond 15° must be ignored;
 - the avatar geometry: centring, scale, mirror, removal of the head rotation and integrity of the face mesh.
 
 The three.js rendering itself is not tested automatically. Check it in the browser.
@@ -122,7 +123,7 @@ The main code:
 | [`src/tracking.js`](src/tracking.js) | `track()` runs the frame loop; `paint()` draws mesh lines and `paintPoints()` draws landmark points |
 | [`src/rehab/Rehab.js`](src/rehab/Rehab.js) | The rehabilitation screen: guided session, live feedback, history |
 | [`src/rehab/metrics.js`](src/rehab/metrics.js) | Exercise definitions, face-aligned coordinates, amplitudes and the symmetry index |
-| [`src/rehab/asymmetry.js`](src/rehab/asymmetry.js) | Mirror landmark pairs and the asymmetry colour map |
+| [`src/rehab/asymmetry.js`](src/rehab/asymmetry.js), [`src/rehab/mirrorPairs.js`](src/rehab/mirrorPairs.js) | Mirror landmark pairs (fixed table) and the asymmetry colour map |
 | [`src/rehab/synkinesis.js`](src/rehab/synkinesis.js) | Detection of possible synkinesis |
 | [`src/rehab/comparison.js`](src/rehab/comparison.js), [`src/rehab/Compare.js`](src/rehab/Compare.js) | Comparison between two sessions |
 | [`src/rehab/history.js`](src/rehab/history.js) | Session history stored in the browser (`localStorage`) |
@@ -153,6 +154,7 @@ The main code:
 | Movement threshold $T$ of each exercise | `EXERCISES` in [`src/rehab/metrics.js`](src/rehab/metrics.js) |
 | Colour map levels (15 / 40 / 70 %) | `DEFICIT_LEVELS` in [`src/rehab/asymmetry.js`](src/rehab/asymmetry.js) |
 | Synkinesis limits | `LIMITS` in [`src/rehab/synkinesis.js`](src/rehab/synkinesis.js) |
+| Largest head rotation before a frame is ignored (15°) | `MAX_HEAD_ROTATION_DEG` in [`src/rehab/metrics.js`](src/rehab/metrics.js) |
 
 **3D avatar** settings, in [`src/avatar/AvatarView.js`](src/avatar/AvatarView.js):
 
@@ -180,18 +182,18 @@ The main code:
 
 With *Show facial points*, the 468 landmarks are drawn on the webcam. The points used by the selected exercise are highlighted in white, so you can check that they follow your face.
 
-Frames where the head has turned or tilted since the rest measurement are ignored, so a head movement is not counted as facial movement. The video is mirrored, so your left side appears on the left of the screen.
+Measures are taken in a 3D frame attached to the face (see below), so turning, nodding or tilting the head does not change them. Frames where the head has rotated more than **15°** since the rest measurement are ignored, because landmarks on the far side of the face become less reliable. The video is mirrored, so your left side appears on the left of the screen.
 
 ### The symmetry index
 
 Each side is compared **with its own rest position**, never with the other side's shape. This matters because a face is rarely perfectly symmetric, even at rest.
 
-**1. Face-aligned coordinates.** Landmarks are converted to a frame attached to the face, so that head roll and distance to the camera do not change the result. With $p_i$ the image position of landmark $i$:
+**1. Face-aligned coordinates (3D).** Landmarks are converted to a frame attached to the face, so that turning, nodding or tilting the head and the distance to the camera do not change the result. With $p_i = (x_i, y_i, z_i)$ the 3D position of landmark $i$ (MediaPipe's image coordinates plus its estimated depth $z$):
 
 ```math
 d = \lVert p_{263} - p_{33} \rVert ,\qquad
 \hat{e}_x = \frac{p_{263} - p_{33}}{d} ,\qquad
-\hat{e}_y = \hat{e}_x \text{ rotated by } 90^\circ
+\hat{e}_y = \frac{w}{\lVert w \rVert} \ \text{ with } \ w = (p_{152} - p_{10}) - \big((p_{152} - p_{10}) \cdot \hat{e}_x\big)\,\hat{e}_x
 ```
 
 ```math
@@ -199,7 +201,15 @@ u_i = \frac{(p_i - p_{168}) \cdot \hat{e}_x}{d} ,\qquad
 v_i = \frac{(p_i - p_{168}) \cdot \hat{e}_y}{d}
 ```
 
-$d$ is the distance between the outer eye corners (landmarks 33 and 263) and $p_{168}$ is the nose bridge. All distances are therefore expressed as a fraction of $d$ ("eye-distance units").
+$d$ is the distance between the outer eye corners (landmarks 33 and 263), $p_{168}$ is the nose bridge, and $\hat{e}_y$ points from the forehead (10) down to the chin (152). All distances are therefore expressed as a fraction of $d$ ("eye-distance units"). Because the axes follow the head in 3D, $(u_i, v_i)$ stays the same when the whole head rotates.
+
+The head rotation since rest is the angle $\theta$ between the rest axes and the current axes $(\hat{e}_x, \hat{e}_y, \hat{e}_z = \hat{e}_x \times \hat{e}_y)$:
+
+```math
+\cos\theta = \frac{\hat{e}_x^{rest} \cdot \hat{e}_x + \hat{e}_y^{rest} \cdot \hat{e}_y + \hat{e}_z^{rest} \cdot \hat{e}_z - 1}{2}
+```
+
+A frame is ignored when $\theta > 15^\circ$.
 
 **2. Amplitude of each side, on each frame $t$.** For the $n$ landmarks of one side, compared with their rest position $(u_i^{rest}, v_i^{rest})$:
 
@@ -281,7 +291,7 @@ The index rises as the weaker (right) side recovers, while the healthy side stay
 
 During the movement, coloured dots show **where** the face moves asymmetrically:
 
-- From the rest position, each landmark on one half of the face is paired with its mirror landmark on the other half: the landmark closest to its mirror image $(-u, v)$. On MediaPipe's reference face mesh, all 218 landmarks of each half find a unique mirror partner.
+- Each landmark on one half of the face is paired with its mirror landmark on the other half: the landmark closest to its mirror image $(-u, v)$. The pairs are a **fixed table** ([`src/rehab/mirrorPairs.js`](src/rehab/mirrorPairs.js)), computed once on MediaPipe's symmetric reference face, where all 218 landmarks of each half find a unique partner. They therefore don't depend on the person's own face, which may be asymmetric at rest.
 - On every frame, the displacement from rest $m$ of both landmarks of a pair is compared, smoothed over time to avoid flicker. The landmark that moves less is coloured by its **deficit**:
 
 ```math
@@ -358,7 +368,12 @@ If your browser has WebGL turned off, the tab shows a message instead of the ava
 
 ## Measured performance
 
-All the numbers below were measured on **30 December 2026** with [`scripts/benchmark.mjs`](scripts/benchmark.mjs). The raw report is in [`docs/benchmarks/2026-12-30-i5-8250U-chrome159.json`](docs/benchmarks/2026-12-30-i5-8250U-chrome159.json). They describe one machine in one setup. They are not a guarantee for other hardware.
+All the numbers below were measured on **30 December 2026** with [`scripts/benchmark.mjs`](scripts/benchmark.mjs), in two sessions on the same machine:
+
+- **Session 1**, with version 0.7.0: [`docs/benchmarks/2026-12-30-i5-8250U-chrome159.json`](docs/benchmarks/2026-12-30-i5-8250U-chrome159.json)
+- **Session 2**, with the 3D face frame (current code): [`docs/benchmarks/2026-12-30-i5-8250U-chrome159-session2.json`](docs/benchmarks/2026-12-30-i5-8250U-chrome159-session2.json)
+
+They describe one machine in one setup. They are not a guarantee for other hardware.
 
 ### Reference machine and protocol
 
@@ -370,7 +385,7 @@ All the numbers below were measured on **30 December 2026** with [`scripts/bench
 | App | Production build (`npm run build`), served locally; model files from the jsDelivr CDN |
 | Camera | Chrome's virtual camera, 640×480 at 30 fps, streaming MediaPipe's test portrait (one still face, about 40 % of the image width) |
 | Variants | **clean**: the still image; **noisy**: the same image with simulated sensor noise (Gaussian, σ = 3 levels out of 255, new noise on every frame) |
-| Runs | 5 per variant: 1 cold start (empty browser cache) + 4 page reloads (files cached). Each run measures 24 s in the Face Mesh tab, then 15 s in the 3D avatar tab, after 2 s of warm-up. |
+| Runs | 5 per variant and per session: 1 cold start (empty browser cache) + 4 page reloads (files cached). Each run measures 24 s in the Face Mesh tab, then 15 s in the 3D avatar tab, after 2 s of warm-up. |
 
 What is measured, by the app's own meter ([`src/perf.js`](src/perf.js)):
 
@@ -382,54 +397,86 @@ What is measured, by the app's own meter ([`src/perf.js`](src/perf.js)):
 
 Mean over the 5 runs (± standard deviation between runs; range of the per-run means in brackets):
 
-| | Face Mesh tab, clean | Face Mesh tab, noisy | 3D avatar tab, clean | 3D avatar tab, noisy |
-| --- | --- | --- | --- | --- |
-| Frame rate | **28.2 ± 0.4 FPS** [27.6–28.8] | **25.3 ± 1.8 FPS** [21.7–26.8] | **29.8 ± 0.2 FPS** [29.3–29.9] | **28.3 ± 1.6 FPS** [25.3–29.9] |
-| Inference latency, mean | **19.9 ms** [19.4–20.6] | **26.7 ms** [23.6–36.2] | **12.7 ms** [12.2–13.5] | **18.1 ms** [13.2–25.1] |
-| Inference latency, median | 19.6 ms | 23.4 ms | – | – |
-| Inference latency, 95th percentile | 22.6 ms | 44.5 ms | 16.5 ms | 29.5 ms |
+| | Session | Face Mesh tab, clean | Face Mesh tab, noisy | 3D avatar tab, clean | 3D avatar tab, noisy |
+| --- | --- | --- | --- | --- | --- |
+| Frame rate | 1 | **28.2 ± 0.4 FPS** [27.6–28.8] | **25.3 ± 1.8 FPS** [21.7–26.8] | **29.8 ± 0.2 FPS** [29.3–29.9] | **28.3 ± 1.6 FPS** [25.3–29.9] |
+| | 2 | **24.4 ± 0.9 FPS** [23.1–25.6] | **25.3 ± 0.4 FPS** [24.7–25.9] | **27.4 ± 0.8 FPS** [26.3–28.7] | **27.3 ± 0.8 FPS** [26.3–28.3] |
+| Inference latency, mean | 1 | **19.9 ms** [19.4–20.6] | **26.7 ms** [23.6–36.2] | **12.7 ms** [12.2–13.5] | **18.1 ms** [13.2–25.1] |
+| | 2 | **27.7 ms** [25.6–29.4] | **27.4 ms** [25.5–29.3] | **18.9 ms** [16.0–22.0] | **19.1 ms** [17.1–21.2] |
+| Inference latency, median | 1 | 19.6 ms | 23.4 ms | – | – |
+| | 2 | 24.1 ms | 24.0 ms | – | – |
+| Inference latency, 95th percentile | 1 | 22.6 ms | 44.5 ms | 16.5 ms | 29.5 ms |
+| | 2 | 47.5 ms | 46.2 ms | 34.2 ms | 32.9 ms |
 
-| Initialization | Clean | Noisy |
-| --- | --- | --- |
-| Cold start (empty cache, files downloaded) | 6.85 s | 6.45 s |
-| Warm start (files cached), mean [range] | **0.87 s** [0.86–0.91] | **1.15 s** [0.92–1.38] |
-| 3D avatar tab (model restarted, files cached), mean [range] | 0.85 s [0.80–0.88] | 1.43 s [1.12–1.75] |
+| Initialization | Session | Clean | Noisy |
+| --- | --- | --- | --- |
+| Cold start (empty cache, files downloaded) | 1 | 6.85 s | 6.45 s |
+| | 2 | 10.71 s | 7.29 s |
+| Warm start (files cached), mean [range] | 1 | **0.87 s** [0.86–0.91] | **1.15 s** [0.92–1.38] |
+| | 2 | **1.30 s** [1.25–1.42] | **1.00 s** [0.97–1.03] |
+| 3D avatar tab (model restarted, files cached), mean [range] | 1 | 0.85 s [0.80–0.88] | 1.43 s [1.12–1.75] |
+| | 2 | 1.18 s [1.00–1.33] | 0.96 s [0.91–0.99] |
 
 Notes:
 
+- **The two sessions differ noticeably on the same machine:** in the Face Mesh tab with the clean image, the frame rate went from 28.2 to 24.4 FPS, the mean latency from 19.9 to 27.7 ms, and its 95th percentile from 22.6 to 47.5 ms. The code that runs in the Face Mesh and 3D avatar tabs is the same in both sessions (only the rehabilitation calculation changed in between), so this shows how much the machine's state matters: heat, background activity, power management. A single session is not enough to compare two machines or two versions; differences of this size should not be read as an improvement or a regression.
+- Across both sessions and both variants, the Face Mesh tab ran at **24–28 FPS** on average (worst run 21.7 FPS), with a mean inference latency of **20–28 ms**. Once the files were cached, the model was ready in about **1 s** (0.87–1.30 s on average).
 - The cold start depends on the network speed, since it includes downloading the model files.
 - The Face Mesh tab tracks up to 3 faces, and the 3D avatar tab only 1. This setting differs between the two tabs and is the likely reason for their latency difference, although we did not isolate it.
-- The noisy variant was slower and more variable, with the slowest run (21.7 FPS) being the last one. It ran right after the clean variant, so laptop heating may have played a part. **We did not separate the effect of the noise from the effect of heat.**
+- In session 1, the noisy variant was slower and more variable than the clean one; in session 2, the two variants were close. So the effect of the simulated noise on speed is not clear from these measurements.
 
 ### Stability of the measurements on a still face
 
-The recorded landmarks were converted to the face-aligned coordinates used by the rehabilitation module (unit: $d$, the distance between the outer eye corners).
+The recorded landmarks were converted to the face-aligned coordinates used by the rehabilitation module (unit: $d$, the distance between the outer eye corners). Session 2 uses the current 3D face frame; session 1 used the former 2D frame and is shown for comparison.
 
 **Landmark jitter.** Standard deviation of each landmark's position over a run, then the median and 95th percentile over the 468 landmarks, averaged over the 5 runs:
 
-| | Clean | Noisy |
-| --- | --- | --- |
-| Median landmark jitter | 0.0018 $d$ (0.18 % of $d$) | 0.0021 $d$ (0.21 % of $d$) |
-| 95th percentile | 0.0029 $d$ | 0.0037 $d$ |
-| Largest landmark | 0.0036 $d$ | 0.0048 $d$ |
+| | Session 2 (3D), clean | Session 2 (3D), noisy | Session 1 (2D), clean | Session 1 (2D), noisy |
+| --- | --- | --- | --- | --- |
+| Median landmark jitter | **0.0014 $d$** (0.14 % of $d$) | **0.0016 $d$** (0.16 % of $d$) | 0.0018 $d$ | 0.0021 $d$ |
+| 95th percentile | 0.0028 $d$ | 0.0030 $d$ | 0.0029 $d$ | 0.0037 $d$ |
+| Largest landmark | 0.0035 $d$ | 0.0036 $d$ | 0.0036 $d$ | 0.0048 $d$ |
 
-**Repeated rehabilitation trials.** Each recording was cut into simulated sessions (3 s rest + 5 s "movement"), and the full rehabilitation calculation was applied. Since the face does not move, any amplitude measured here is noise. This gave 23 trials per exercise (11 clean + 12 noisy):
+Using MediaPipe's depth estimate in the 3D frame did not increase the jitter on this still face.
 
-| Exercise | Threshold $T$ | Largest noise amplitude (any side, any trial) | Margin $T$ / noise | Trials reported as *insufficient movement* | Synkinesis flagged |
-| --- | --- | --- | --- | --- | --- |
-| Smile | 0.040 | 0.0051 | 7.9× | 23 / 23 | 0 / 23 |
-| Frown | 0.025 | 0.0025 | 10.0× | 23 / 23 | 0 / 23 |
-| Puff cheeks | 0.015 | 0.0044 | 3.4× | 23 / 23 | 0 / 23 |
+**Repeated rehabilitation trials.** Each recording was cut into simulated sessions (3 s rest + 5 s "movement"), and the full rehabilitation calculation was applied. Since the face does not move, any amplitude measured here is noise. Session 2 gave 21 trials per exercise (11 clean + 10 noisy); session 1 gave 23:
 
-The watched regions for synkinesis also stayed far below their limits: the largest eye closure was 2.7 % (limit 30 %), and the largest mouth corner displacement 0.0051 (limit 0.03).
+| Exercise | Threshold $T$ | Largest noise amplitude, session 2 (3D) | Margin $T$ / noise, session 2 | Margin, session 1 (2D) | *Insufficient movement*, session 2 | Synkinesis flagged, session 2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Smile | 0.040 | 0.0053 | **7.5×** | 7.9× | 21 / 21 | 0 / 21 |
+| Frown | 0.025 | 0.0022 | **11.6×** | 10.0× | 21 / 21 | 0 / 21 |
+| Puff cheeks | 0.015 | 0.0024 | **6.1×** | 3.4× | 21 / 21 | 0 / 21 |
 
-On a motionless face, the noise stays well below every threshold. The app never produced a false symmetry index and never flagged synkinesis. Puff cheeks has the smallest margin (3.4×), which matches its lower threshold.
+In session 2, the watched regions for synkinesis also stayed far below their limits: the largest eye closure was 3.2 % (limit 30 %), and the largest mouth corner displacement 0.0053 (limit 0.03).
+
+On a motionless face, the noise stays well below every threshold, in both sessions. The app never produced a false symmetry index and never flagged synkinesis. Puff cheeks still has the smallest margin, but it went from 3.4× to 6.1× with the 3D frame.
+
+### Head rotation (simulation)
+
+Up to version 0.7.0, the rehabilitation measures used 2D image coordinates. Only the nose position was checked to reject head movements. To measure the effect, MediaPipe's canonical face (included as a test fixture) was rotated **without any facial movement**, projected into a 640×480 image, and passed to the rehabilitation calculation. The table shows the largest amplitude measured on either side, in eye-distance units, and the resulting index:
+
+| Head rotation | Before: smile ($T$ 0.040) | Before: frown ($T$ 0.025) | Before: puff cheeks ($T$ 0.015) | Before: frame rejected | After (3D frame): all exercises | After: frame rejected |
+| --- | --- | --- | --- | --- | --- | --- |
+| Turn 3° | 0.006, insufficient | 0.006, insufficient | **0.041, index 0 %** | no | 0.000, insufficient | no |
+| Turn 5° | 0.011, insufficient | 0.010, insufficient | **0.069, index 0 %** | no | 0.000, insufficient | no |
+| Turn 10° | 0.025, insufficient | 0.020, insufficient | **0.139, index 0 %** | no | 0.000, insufficient | no |
+| Turn 15° | **0.044, index 100 %** | **0.032, index 100 %** | **0.211, index 0 %** | no | 0.000, insufficient | no |
+| Turn 20° | 0.070, index 100 % | 0.045, index 100 % | 0.287, index 0 % | yes | 0.000, insufficient | yes |
+| Nod 10° | 0.034, insufficient | 0.018, insufficient | 0.000, insufficient | no | 0.000, insufficient | no |
+| Nod 15° | **0.060, index 100 %** | **0.026, index 100 %** | 0.000, insufficient | no | 0.000, insufficient | yes |
+| Nod 20° | 0.093, index 100 % | 0.034, index 100 % | 0.000, insufficient | no | 0.000, insufficient | yes |
+
+Before the fix, turning the head by only 3° looked like a one-sided cheek puff at 2.7 times the threshold. Turning or nodding by 15° added the same fake amplitude to both sides, which pushes the index towards 100 % and can **hide** a real asymmetry. With the 3D frame, a rotation alone no longer produces any amplitude, and a real movement is measured the same way with the head straight or turned. Both cases are now checked by the automated tests ([`src/rehab/headPose.test.js`](src/rehab/headPose.test.js)).
+
+**This simulation is idealized:** it has no perspective, and it uses the exact depth of the reference face. In real use, the 3D frame relies on MediaPipe's *estimated* depth $z$, which is noisier than $x$ and $y$. The zeros above therefore show that the method removes rotation, not that real measurements are free of rotation error.
 
 ### Limits of these measurements
 
 - A **still image** is not a real person in front of a webcam. Real use adds real sensor noise, lighting changes and small involuntary movements. The jitter above is therefore a **lower bound**; the noisy variant only partly simulates real conditions.
 - These tests measure **stability, not accuracy.** There is no ground truth here, so they say nothing about how closely the amplitudes match real facial movement.
 - They cover **one machine** and **one browser**.
+- The face in the benchmark never rotates, so the benchmark does not measure how well the 3D frame removes **real** head rotations. That was only checked in the idealized simulation above.
+- The speed was measured in the Face Mesh and 3D avatar tabs, not during a rehabilitation session.
 
 ### Run the benchmark yourself
 
@@ -445,7 +492,7 @@ The script opens a visible Chrome window: don't click or close it during the mea
 - **"Check camera permissions and reload."** The browser couldn't open the camera. Allow camera access for the site, and make sure no other app is using the camera.
 - **"Face tracking failed."** The model couldn't load or run. This usually means the CDN couldn't be reached. Check your connection and reload the page.
 - **"No face detected during the rest measurement."** Face the camera in good, even light, then start again.
-- **"Keep your head still and facing the camera."** Your head turned or tilted during the movement; those frames are ignored.
+- **"Keep your head still and facing the camera."** Your head rotated more than 15° since the rest measurement; those frames are ignored.
 - **"Not enough valid measurements during the movement."** Too many frames were ignored, usually because the head moved. Keep still and try again.
 - **"Insufficient movement" as a result.** Neither side moved past the exercise threshold. Make the movement wider and hold it during the 5 seconds.
 - **"The history could not be saved on this device."** The browser blocks local storage (for example in a private window). Use a normal window to keep a history.
