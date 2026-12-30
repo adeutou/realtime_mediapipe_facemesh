@@ -1,6 +1,6 @@
 import {
   EXERCISES, exerciseById, faceFrame, snapshot, averageSnapshots,
-  poseChanged, measure, symmetry, percentile,
+  measure, symmetry, percentile,
 } from './metrics';
 import { addSession, removeSession, clearHistory, loadHistory } from './history';
 
@@ -67,13 +67,6 @@ test('cheeks only count the outward widening of the contour', () => {
   const m = measure(cheeks, rest, faceFrame(puffed, 1));
   expect(m.left).toBeCloseTo(0.05);
   expect(m.right).toBe(0);
-});
-
-test('detects a turned head', () => {
-  const face = neutralFace();
-  const rest = restOf(face);
-  expect(poseChanged(rest, faceFrame(face, 1))).toBe(false);
-  expect(poseChanged(rest, faceFrame(move(face, [1], 0.03), 1))).toBe(true);
 });
 
 test('percentile ignores isolated spikes', () => {

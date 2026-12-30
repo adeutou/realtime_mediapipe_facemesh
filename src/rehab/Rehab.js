@@ -7,7 +7,8 @@ import {
   EXERCISES, exerciseById, faceFrame, snapshot, averageSnapshots,
   poseChanged, measure, symmetry, percentile,
 } from './metrics';
-import { mirrorPairs, displacements, asymmetryMap, paintAsymmetry, DEFICIT_LEVELS } from './asymmetry';
+import { displacements, asymmetryMap, paintAsymmetry, DEFICIT_LEVELS } from './asymmetry';
+import { MIRROR_PAIRS } from './mirrorPairs';
 import { loadHistory, addSession, removeSession, clearHistory, newId } from './history';
 import { WATCHED, watchedMovement, assessSynkinesis } from './synkinesis';
 import {
@@ -222,7 +223,7 @@ export default function Rehab() {
           return;
         }
         const rest = averageSnapshots(s.restFrames);
-        Object.assign(s, { phase: 'move', start: performance.now(), rest, pairs: mirrorPairs(rest) });
+        Object.assign(s, { phase: 'move', start: performance.now(), rest, pairs: MIRROR_PAIRS });
         setPhase('move');
       } else {
         if (s.samples.length < MIN_FRAMES) {
