@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as mesh from '@mediapipe/face_mesh';
 import { track, paint } from './tracking';
+import { perf } from './perf';
 
 /**
  * Runs MediaPipe Face Mesh on the webcam video and paints `layers` on the
@@ -22,6 +23,7 @@ export default function useFaceTracking(webcam, overlay, { layers, maxNumFaces, 
     const model = new mesh.FaceMesh({
       locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/${file}`,
     });
+    perf.start();
     model.setOptions({
       maxNumFaces,
       refineLandmarks: false,
@@ -31,13 +33,15 @@ export default function useFaceTracking(webcam, overlay, { layers, maxNumFaces, 
     return track(video, model,
       result => {
         const faces = result.multiFaceLandmarks || [];
+        perf.result(faces);
         paint(ctx, faces, currentLayers.current);
         if (callback.current) callback.current(faces, video, ctx);
       },
       cause => {
         console.error(cause);
         setError('Face tracking failed. Check your connection and reload.');
-      });
+      },
+      perf.inference);
   }, [error, maxNumFaces, webcam, overlay]);
 
   return [error, setError];

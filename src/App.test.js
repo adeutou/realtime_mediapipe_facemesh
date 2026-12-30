@@ -59,3 +59,22 @@ test('draws landmark points in one path, optionally only selected ones', () => {
   expect(ctx.arc).toHaveBeenCalledTimes(1);
   expect(ctx.arc).toHaveBeenCalledWith(160, 240, 3, 0, 2 * Math.PI);
 });
+
+test('perf meter separates initialization from inference latency', () => {
+  const { createPerfMeter } = require('./perf');
+  let clock = 0;
+  const meter = createPerfMeter(() => clock);
+  meter.start();
+  clock = 1500;
+  meter.inference(1400, true);
+  meter.result([]);
+  expect(meter.initMs).toBe(1500);
+  for (const ms of [20, 30, 40]) { clock += 33; meter.inference(ms, false); meter.result([]); }
+  const s = meter.summary();
+  expect(s.latency.mean).toBe(30);
+  expect(s.latency.count).toBe(3);
+  expect(s.fps).toBeCloseTo(1000 / 33);
+  meter.recording = [];
+  meter.result([[{ x: 0.5, y: 0.5, z: 0 }]]);
+  expect(meter.recording[0].points).toEqual([[0.5, 0.5, 0]]);
+});
