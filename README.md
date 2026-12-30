@@ -3,42 +3,47 @@
 [![Release](https://img.shields.io/github/v/release/adeutou/realtime_mediapipe_facemesh)](https://github.com/adeutou/realtime_mediapipe_facemesh/releases/latest)
 [![Release workflow](https://github.com/adeutou/realtime_mediapipe_facemesh/actions/workflows/release.yml/badge.svg)](https://github.com/adeutou/realtime_mediapipe_facemesh/actions/workflows/release.yml)
 
-A React app that tracks **468 3D face landmarks** from your webcam in real time and draws the face mesh on top of the video. It can track up to **3 faces** at once and runs entirely in the browser.
+A React app that tracks **468 3D face landmarks** from your webcam in real time and draws them on top of the video, for up to **3 faces** at once. Everything runs in the browser.
 
-It also includes a **facial rehabilitation module** (for example after Bell's palsy): three guided exercises measure how symmetrically the left and right sides of the face move, and a local history shows progress over several weeks.
+It also includes a **facial rehabilitation module** (for example after Bell's palsy). Three guided exercises measure how symmetrically the left and right sides of the face move. A local history shows progress over several weeks.
 
 ![facemesh](https://user-images.githubusercontent.com/37555228/214351553-ce151b26-02d5-4f5f-bf5c-fc01aec93f3b.png)
 
+## Contents
+
+- [Features](#features)
+- [Getting started](#getting-started)
+- [How it works](#how-it-works)
+- [Configuration](#configuration)
+- [Facial rehabilitation module](#facial-rehabilitation-module)
+  - [How a session works](#how-a-session-works)
+  - [The symmetry index](#the-symmetry-index)
+  - [Worked example (fictional data)](#worked-example-fictional-data)
+  - [Asymmetry colour map](#asymmetry-colour-map)
+  - [Associated movements (synkinesis)](#associated-movements-synkinesis)
+  - [History, comparison and PDF export](#history-comparison-and-pdf-export)
+- [Troubleshooting](#troubleshooting)
+- [Releases](#releases)
+- [Built with](#built-with)
+
 ## Features
 
-- Real-time face landmark detection with [MediaPipe Face Mesh](https://github.com/google/mediapipe/blob/master/docs/solutions/face_mesh.md)
-- Draws the full mesh plus the outlines of the eyes, lips and face oval on an HTML canvas
-- Overlays the 468 facial landmark points on the webcam; mesh lines and points can each be turned on or off (*Display* options)
-- Tracks several faces at the same time (up to 3)
-- Runs in your browser: no frames are uploaded to a server
+**Face Mesh tab**
+
+- Real-time face landmark detection with [MediaPipe Face Mesh](https://github.com/google/mediapipe/blob/master/docs/solutions/face_mesh.md), for up to 3 faces
+- Draws the mesh lines (with the outlines of the eyes, lips and face oval) and the 468 landmark points on the video. You can turn each one on or off under *Display*.
 - Light on the CPU: it handles each new video frame only once, waits for the model before taking the next frame, and pauses while the tab is hidden
-- Facial rehabilitation module: smile, frown and cheek-puff exercises with a live left/right symmetry index, a colour map of the zones that move less, detection of possible synkinesis (involuntary associated movements), a progress chart, a comparison between two sessions, and a history you can delete or export as PDF (see [below](#facial-rehabilitation-module))
 
-## How it works
+**Facial rehab tab**
 
-1. [`react-webcam`](https://github.com/mozmorris/react-webcam) streams your camera at 640×480.
-2. Each new video frame is passed to the MediaPipe Face Mesh model (WebAssembly). The model files are loaded from the jsDelivr CDN.
-3. For each detected face, the model returns normalized landmark coordinates. These are scaled to the canvas size and drawn as connected lines.
-
-The main code:
-
-| File | Purpose |
-| --- | --- |
-| [`src/App.js`](src/App.js) | The two tabs (Face Mesh and Facial rehab) and the face mesh view |
-| [`src/useFaceTracking.js`](src/useFaceTracking.js) | React hook that loads the model, sets its options and runs tracking on the webcam |
-| [`src/tracking.js`](src/tracking.js) | `track()` runs the frame loop; `paint()` draws the landmarks on the canvas |
-| [`src/rehab/metrics.js`](src/rehab/metrics.js) | Exercise definitions, amplitude measures and the symmetry index |
-| [`src/rehab/asymmetry.js`](src/rehab/asymmetry.js) | Mirror landmark pairs and the asymmetry colour map |
-| [`src/rehab/synkinesis.js`](src/rehab/synkinesis.js) | Detection of possible synkinesis (involuntary associated movements) |
-| [`src/rehab/comparison.js`](src/rehab/comparison.js), [`src/rehab/Compare.js`](src/rehab/Compare.js) | Comparison between two sessions |
-| [`src/rehab/Rehab.js`](src/rehab/Rehab.js) | The rehabilitation screen: guided session, live feedback and history |
-| [`src/rehab/history.js`](src/rehab/history.js) | Session history stored in the browser (`localStorage`) |
-| [`src/rehab/pdf.js`](src/rehab/pdf.js) | PDF export, generated in the browser with jsPDF |
+- Three guided exercises: smile, frown and puff cheeks
+- A live left/right **symmetry index**. Each side is compared with its own rest position, and the app reports *insufficient movement* instead of a false 100 %.
+- An **asymmetry colour map** that shows which zones of the face move less than their mirror zone
+- Detection of possible **synkinesis**: involuntary movements, such as the eye narrowing during a smile
+- A local **history** with a progress chart for each exercise
+- A **comparison** between two sessions
+- **PDF export** of the history, of one session or of a comparison
+- Privacy: the video never leaves the browser, and the history is stored on the device only
 
 ## Getting started
 
@@ -61,6 +66,14 @@ Open [http://localhost:3000](http://localhost:3000) and allow access to your cam
 
 > Browsers only allow camera access on `localhost` or over HTTPS. If you deploy the app, serve it over HTTPS.
 
+### Run the tests
+
+```bash
+npm test -- --watchAll=false
+```
+
+The tests cover the frame loop, the drawing functions and all the rehabilitation calculations: symmetry index, mirror pairs, synkinesis, comparison and history storage.
+
 ### Production build
 
 ```bash
@@ -73,9 +86,33 @@ The optimized app is written to `build/`. Serve it with any static file server, 
 npx serve -s build
 ```
 
+## How it works
+
+1. [`react-webcam`](https://github.com/mozmorris/react-webcam) streams your camera at 640×480.
+2. Each new video frame is passed to the MediaPipe Face Mesh model (WebAssembly). The model files are loaded from the jsDelivr CDN.
+3. For each detected face, the model returns 468 normalized landmark coordinates. They are scaled to the canvas size and drawn as mesh lines and points over the video.
+4. In the rehabilitation tab, the same landmarks are converted to face-aligned coordinates and compared with a rest position to measure each side's movement (see [below](#the-symmetry-index)).
+
+The main code:
+
+| File | Purpose |
+| --- | --- |
+| [`src/App.js`](src/App.js) | The two tabs and the Face Mesh view with its display options |
+| [`src/useFaceTracking.js`](src/useFaceTracking.js) | React hook that loads the model, sets its options and runs tracking on the webcam |
+| [`src/tracking.js`](src/tracking.js) | `track()` runs the frame loop; `paint()` draws mesh lines and `paintPoints()` draws landmark points |
+| [`src/rehab/Rehab.js`](src/rehab/Rehab.js) | The rehabilitation screen: guided session, live feedback, history |
+| [`src/rehab/metrics.js`](src/rehab/metrics.js) | Exercise definitions, face-aligned coordinates, amplitudes and the symmetry index |
+| [`src/rehab/asymmetry.js`](src/rehab/asymmetry.js) | Mirror landmark pairs and the asymmetry colour map |
+| [`src/rehab/synkinesis.js`](src/rehab/synkinesis.js) | Detection of possible synkinesis |
+| [`src/rehab/comparison.js`](src/rehab/comparison.js), [`src/rehab/Compare.js`](src/rehab/Compare.js) | Comparison between two sessions |
+| [`src/rehab/history.js`](src/rehab/history.js) | Session history stored in the browser (`localStorage`) |
+| [`src/rehab/chart.js`](src/rehab/chart.js), [`src/rehab/ProgressChart.js`](src/rehab/ProgressChart.js) | Progress chart, shared by the screen and the PDF |
+| [`src/rehab/pdf.js`](src/rehab/pdf.js) | PDF exports, generated in the browser with jsPDF |
+| [`src/rehab/format.js`](src/rehab/format.js) | Texts shown to the user: disclaimer, dates, values |
+
 ## Configuration
 
-You can change these model options in [`src/useFaceTracking.js`](src/useFaceTracking.js). `maxNumFaces` is set per view: 3 in [`src/App.js`](src/App.js) and 1 in the rehabilitation module.
+**Model options** are in [`src/useFaceTracking.js`](src/useFaceTracking.js). `maxNumFaces` is set per view: 3 in [`src/App.js`](src/App.js) and 1 in the rehabilitation module.
 
 | Option | Default | Description |
 | --- | --- | --- |
@@ -84,77 +121,35 @@ You can change these model options in [`src/useFaceTracking.js`](src/useFaceTrac
 | `minDetectionConfidence` | `0.5` | Minimum confidence for a face to be detected |
 | `minTrackingConfidence` | `0.5` | Minimum confidence for landmarks to keep being tracked |
 
-You can change the mesh colors and line widths in the `layers` array in [`src/App.js`](src/App.js), and the color and size of the landmark points in `POINTS` in the same file.
+**Display.** The mesh colors and line widths are in the `layers` array in [`src/App.js`](src/App.js), and the color and size of the landmark points in `POINTS` in the same file.
+
+**Rehabilitation thresholds** (first estimates, to adjust after real-world testing):
+
+| What | Where |
+| --- | --- |
+| Movement threshold $T$ of each exercise | `EXERCISES` in [`src/rehab/metrics.js`](src/rehab/metrics.js) |
+| Colour map levels (15 / 40 / 70 %) | `DEFICIT_LEVELS` in [`src/rehab/asymmetry.js`](src/rehab/asymmetry.js) |
+| Synkinesis limits | `LIMITS` in [`src/rehab/synkinesis.js`](src/rehab/synkinesis.js) |
 
 ## Facial rehabilitation module
 
-> **Wellness tool, not a medical device.** The module helps you follow your rehabilitation exercises between appointments. It does not make any diagnosis and does not replace the advice of a doctor or physiotherapist. The symmetry index is **experimental** and has not been clinically validated.
+> **Wellness tool, not a medical device.** The module helps you follow your rehabilitation exercises between appointments. It does not make any diagnosis and does not replace the advice of a doctor or physiotherapist. The symmetry index and the synkinesis indicator are **experimental** and have not been clinically validated.
 
-**Privacy:** all calculations run in the browser. The video is never sent to a server, and the history is stored on the device only (`localStorage`).
+**Privacy:** all calculations run in the browser. The video is never sent to a server, and the history is stored on the device only (`localStorage`). PDFs are also generated in the browser.
 
 ### How a session works
 
 1. Choose an exercise: **Smile**, **Frown** or **Puff cheeks**.
 2. **Rest (3 s):** keep a relaxed face. The app averages the position of each landmark to get your rest position.
-3. **Movement (5 s):** do the exercise and hold it. The live index and the left/right amplitude bars update on every frame.
-4. **Result:** save it to the history or try again.
+3. **Movement (5 s):** do the exercise and hold it. While you move:
+   - the live symmetry index and the left/right amplitude bars update on every frame;
+   - the [asymmetry colour map](#asymmetry-colour-map) shows the zones that move less (*Show asymmetry colours*);
+   - the outline of an eye or of the mouth turns purple if a [possible associated movement](#associated-movements-synkinesis) is detected.
+4. **Result:** you see the symmetry index, the side that moves less and any associated movement. Then save the session or try again.
 
-With *Show facial points*, the 468 landmarks are drawn on the webcam and the points used by the selected exercise are highlighted in white, so you can check that they follow your face correctly.
+With *Show facial points*, the 468 landmarks are drawn on the webcam. The points used by the selected exercise are highlighted in white, so you can check that they follow your face.
 
 Frames where the head has turned or tilted since the rest measurement are ignored, so a head movement is not counted as facial movement. The video is mirrored, so your left side appears on the left of the screen.
-
-### Asymmetry colour map
-
-During the movement, coloured dots show **where** the face moves asymmetrically (you can turn it off with *Show asymmetry colours*):
-
-- From the rest position, each landmark on one half of the face is paired with its mirror landmark on the other half (the landmark closest to its mirror image $(-u, v)$). On MediaPipe's reference face mesh, all 218 landmarks of each half find a unique mirror partner.
-- On every frame, the displacement from rest $m_i$ of both landmarks of a pair is compared, smoothed over time to avoid flicker. The landmark that moves less is coloured by its **deficit**:
-
-```math
-\text{deficit} = 1 - \frac{\min(m_r, m_l)}{\max(m_r, m_l)}
-```
-
-| Colour | Deficit |
-| --- | --- |
-| Yellow | moves 15–40 % less than its mirror point |
-| Orange | moves 40–70 % less |
-| Red | moves more than 70 % less |
-
-Pairs where neither point moves more than half the exercise threshold $T$ are not coloured, so tracking noise on a still face doesn't light up. Zones that lag behind therefore appear on the weaker side only.
-
-### Associated movements (synkinesis)
-
-After facial palsy, moving one part of the face can make another part move involuntarily, for example the eye narrowing while smiling. During each exercise the app watches a region that should stay still:
-
-| Exercise | Watched region | Measure on each side |
-| --- | --- | --- |
-| Smile, Puff cheeks | eyes (upper lid 159 / 386, lower lid 145 / 374) | eye closure $c$: share of the rest eye opening that is lost |
-| Frown | mouth corners (61, 78 / 291, 308) | mean displacement $m$ from rest, in eye-distance units |
-
-```math
-c_{side}(t) = \max\left(0,\ 1 - \frac{\lVert p_{upper}(t) - p_{lower}(t) \rVert}{\lVert p^{rest}_{upper} - p^{rest}_{lower} \rVert}\right)
-```
-
-As for the amplitudes, each side keeps the 90th percentile over the movement phase. A side is flagged when its value reaches a minimum **and** exceeds the other side by a clear gap, because some symmetric eye narrowing during a wide smile is normal:
-
-| Measure | Minimum | Gap with the other side |
-| --- | --- | --- |
-| Eye closure | 30 % | 15 points |
-| Mouth corner displacement | 0.03 | 0.02 |
-
-*Fictional example:* during a smile the left eye loses 42 % of its opening and the right eye 8 %. $42 \ge 30$ and $42 - 8 = 34 \ge 15$, so the app reports *Possible associated movement: left eye narrows*. During the movement the eye or mouth outline of the flagged side is highlighted in purple. The result is saved with the session and appears in the history, the comparison and the PDF. It is a wellness indicator, not a diagnosis.
-
-### Comparing two sessions
-
-Under the history, *Compare two sessions* puts two sessions of the same exercise side by side (by default the oldest and the newest): symmetry index, left and right amplitudes and associated movement, with the change between them:
-
-```math
-\Delta SI = SI_{later} - SI_{earlier} ,\qquad \Delta A_{side} = A_{side,\,later} - A_{side,\,earlier}
-```
-
-*Fictional example:* from 50 % to 81 % over 35 days gives *The symmetry index rose from 50 % to 81 % (+31 points) over 35 days.* When one of the two sessions has insufficient movement, the indexes are not compared. The comparison can be downloaded as PDF.
-
-In the history, each exercise has a progress chart and a table of sessions. Use the PDF icon to download a session as PDF and the trash icon to delete it, or export/delete the whole history at once.
 
 ### The symmetry index
 
@@ -173,7 +168,7 @@ u_i = \frac{(p_i - p_{168}) \cdot \hat{e}_x}{d} ,\qquad
 v_i = \frac{(p_i - p_{168}) \cdot \hat{e}_y}{d}
 ```
 
-$d$ is the distance between the outer eye corners (landmarks 33 and 263) and $p_{168}$ is the nose bridge. All distances are therefore expressed as a fraction of $d$.
+$d$ is the distance between the outer eye corners (landmarks 33 and 263) and $p_{168}$ is the nose bridge. All distances are therefore expressed as a fraction of $d$ ("eye-distance units").
 
 **2. Amplitude of each side, on each frame $t$.** For the $n$ landmarks of one side, compared with their rest position $(u_i^{rest}, v_i^{rest})$:
 
@@ -251,12 +246,73 @@ SI = \mathrm{round}\left(100 \times \frac{0.014}{0.035}\right) = 40\ \%
 
 The index rises as the weaker (right) side recovers, while the healthy side stays about the same.
 
+### Asymmetry colour map
+
+During the movement, coloured dots show **where** the face moves asymmetrically:
+
+- From the rest position, each landmark on one half of the face is paired with its mirror landmark on the other half: the landmark closest to its mirror image $(-u, v)$. On MediaPipe's reference face mesh, all 218 landmarks of each half find a unique mirror partner.
+- On every frame, the displacement from rest $m$ of both landmarks of a pair is compared, smoothed over time to avoid flicker. The landmark that moves less is coloured by its **deficit**:
+
+```math
+\text{deficit} = 1 - \frac{\min(m_r, m_l)}{\max(m_r, m_l)}
+```
+
+| Colour | Deficit |
+| --- | --- |
+| Yellow | moves 15–40 % less than its mirror point |
+| Orange | moves 40–70 % less |
+| Red | moves more than 70 % less |
+
+Pairs where neither point moves more than half the exercise threshold $T$ are not coloured, so tracking noise on a still face doesn't light up. Zones that lag behind therefore appear on the weaker side only.
+
+### Associated movements (synkinesis)
+
+After facial palsy, moving one part of the face can make another part move involuntarily, for example the eye narrowing while smiling. During each exercise the app watches a region that should stay still:
+
+| Exercise | Watched region | Measure on each side |
+| --- | --- | --- |
+| Smile, Puff cheeks | eyes (upper lid 159 / 386, lower lid 145 / 374) | eye closure $c$: share of the rest eye opening that is lost |
+| Frown | mouth corners (61, 78 / 291, 308) | mean displacement $m$ from rest, in eye-distance units |
+
+```math
+c_{side}(t) = \max\left(0,\ 1 - \frac{\lVert p_{upper}(t) - p_{lower}(t) \rVert}{\lVert p^{rest}_{upper} - p^{rest}_{lower} \rVert}\right)
+```
+
+As for the amplitudes, each side keeps the 90th percentile over the movement phase. A side is flagged when its value reaches a minimum **and** exceeds the other side by a clear gap, because some symmetric eye narrowing during a wide smile is normal:
+
+| Measure | Minimum | Gap with the other side |
+| --- | --- | --- |
+| Eye closure | 30 % | 15 points |
+| Mouth corner displacement | 0.03 | 0.02 |
+
+*Fictional example:* during a smile the left eye loses 42 % of its opening and the right eye 8 %. $42 \ge 30$ and $42 - 8 = 34 \ge 15$, so the app reports *Possible associated movement: left eye narrows*.
+
+If both sides have the same associated movement, the gap stays small and nothing is flagged. The indicator is meant to spot a one-sided movement, not to rule synkinesis out.
+
+### History, comparison and PDF export
+
+**History.** Saved sessions are grouped by exercise, each with a progress chart of the symmetry index (hover a point for its details) and a table of sessions: date, index, left and right amplitudes, weaker side and associated movement. Sessions with insufficient movement are listed but not drawn on the chart.
+
+- The PDF icon downloads one session as PDF; the trash icon deletes it (after confirmation).
+- *Export all as PDF* downloads the whole history, with one chart and table per exercise. *Delete all* clears it.
+
+**Comparison.** *Compare two sessions* puts two sessions of the same exercise side by side (by default the oldest and the newest), with the change between them:
+
+```math
+\Delta SI = SI_{later} - SI_{earlier} ,\qquad \Delta A_{side} = A_{side,\,later} - A_{side,\,earlier}
+```
+
+*Fictional example:* from 50 % to 81 % over 35 days gives *The symmetry index rose from 50 % to 81 % (+31 points) over 35 days.* When one of the two sessions has insufficient movement, the indexes are not compared. *Download comparison PDF* exports the comparison.
+
 ## Troubleshooting
 
 - **"Check camera permissions and reload."** The browser couldn't open the camera. Allow camera access for the site, and make sure no other app is using the camera.
 - **"Face tracking failed."** The model couldn't load or run. This usually means the CDN couldn't be reached. Check your connection and reload the page.
 - **"No face detected during the rest measurement."** Face the camera in good, even light, then start again.
 - **"Keep your head still and facing the camera."** Your head turned or tilted during the movement; those frames are ignored.
+- **"Not enough valid measurements during the movement."** Too many frames were ignored, usually because the head moved. Keep still and try again.
+- **"Insufficient movement" as a result.** Neither side moved past the exercise threshold. Make the movement wider and hold it during the 5 seconds.
+- **"The history could not be saved on this device."** The browser blocks local storage (for example in a private window). Use a normal window to keep a history.
 
 ## Releases
 
@@ -274,4 +330,3 @@ A [GitHub Actions workflow](.github/workflows/release.yml) builds the app and pu
 - [MediaPipe Face Mesh](https://www.npmjs.com/package/@mediapipe/face_mesh)
 - [react-webcam](https://www.npmjs.com/package/react-webcam)
 - [jsPDF](https://www.npmjs.com/package/jspdf) (PDF export, in the browser)
-
